@@ -1,0 +1,241 @@
+🥛 GauAmrut – Multi-Milkman Platform (Updated Requirements v3.0)
+
+✅ UPDATED FUNCTIONAL REQUIREMENTS
+1️⃣ Milkman Registration, Unique Code & Business Name
+
+System shall allow multiple milkmen to register on GauAmrut.
+
+During registration:
+
+System shall require milkman to enter:
+
+Full Name
+
+Mobile Number
+
+Email
+
+Password
+
+Business Name (Brand Name)
+
+Example:
+
+Milkman X → "Jay Dwarkadhish"
+
+Milkman Y → "Gir Amrut Dairy"
+
+Business Name Rules:
+
+Business Name shall be mandatory.
+
+Business Name shall be editable by milkman.
+
+Business Name shall be unique (optional rule).
+
+Business Name shall be visible to:
+
+Customers
+
+Admin
+
+Business Name shall be displayed on:
+
+Milkman Dashboard
+
+Customer Dashboard
+
+Monthly Reports
+
+PDF Bills
+
+System shall generate a unique Milkman Code / Referral Code automatically after successful registration.
+
+The generated code shall be:
+
+Unique
+
+Alphanumeric
+
+Minimum 6–8 characters
+
+System shall prevent duplicate code generation.
+
+System shall allow milkman to share this code with customers.
+
+System shall allow milkman to regenerate code (if required).
+
+2️⃣ Customer Connection Using Code
+
+System shall allow customer registration.
+
+System shall require customer to enter Milkman Code during registration.
+
+System shall validate the entered code.
+
+System shall display:
+
+Milkman Business Name
+
+Milkman Contact Info (optional)
+
+Before confirming connection.
+
+System shall connect the customer only to the corresponding milkman.
+
+System shall restrict customers from connecting to multiple milkmen simultaneously (optional business rule).
+
+System shall allow customer to switch milkman only after admin approval (optional feature).
+
+3️⃣ Multi-Tenant Data Isolation (Very Important)
+
+System shall ensure that:
+
+Milkman A cannot see Milkman B’s customers.
+
+Milkman A cannot access Milkman B’s records.
+
+Each milkman shall have:
+
+Separate dashboard
+
+Separate business identity (Business Name)
+
+Separate database records (logically separated)
+
+System shall isolate customer data based on milkman_id.
+
+4️⃣ Milkman Dashboard (Per Registered Milkman)
+
+Each registered milkman shall have:
+
+Add Today’s Milk Record
+
+View Monthly Summary
+
+Manage Customers
+
+Manage Payments
+
+Manage Milk Products
+
+View Customer Complaints
+
+View Orders
+
+Edit Business Name
+
+View Subscription Status
+
+(All records shall be filtered only for that milkman.)
+
+5️⃣ Admin Panel
+
+System shall provide Admin role with:
+
+View all registered milkmen
+
+View Milkman Business Name
+
+Activate / deactivate milkman accounts
+
+Monitor subscription status
+
+View system analytics
+
+Handle disputes
+
+Search milkman by:
+
+Name
+
+Business Name
+
+Milkman Code
+
+6️⃣ Subscription / Plan Management (Optional)
+
+System shall allow milkmen to choose subscription plan.
+
+System shall restrict features based on plan.
+
+System shall send expiry notification.
+
+System shall disable account after expiry (if unpaid).
+
+7️⃣ Customer-Milkman Relationship Rules
+
+Customer shall:
+
+View milkman Business Name.
+
+View only records of connected milkman.
+
+Not modify milk rates.
+
+Raise dispute via notification system.
+
+System shall store full history even if customer disconnects.
+
+✅ UPDATED NON-FUNCTIONAL REQUIREMENTS
+🔐 1. Security
+
+Role-based authentication (Admin, Milkman, Customer)
+
+Encrypted passwords
+
+JWT/session-based secure login
+
+Cross-tenant data protection
+
+Secure storage of Business Name & identity data
+
+Activity logging
+
+⚡ 2. Performance
+
+Dashboard load ≤ 3 seconds
+
+Report generation ≤ 5 seconds
+
+Support:
+
+10,000+ milkmen
+
+1,00,000+ customers
+
+📈 3. Scalability
+
+Horizontal scaling supported
+
+Indexed database
+
+Cloud deployment ready
+
+💾 4. Data Integrity
+
+All records linked with milkman_id
+
+Business Name stored in milkmen table
+
+Historical records not permanently deleted
+
+🎨 5. Usability
+
+Simple registration process
+
+Business Name clearly visible
+
+Mobile-friendly UI
+
+Gujarati & English support
+
+🏗️ DATABASE CHANGE REQUIRED
+
+Update milkmen table:
+
+Add new column:
+
+business_name VARCHAR(150) NOT NULL
+
+All related reports must fetch business_name dynamically.

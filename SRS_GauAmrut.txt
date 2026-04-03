@@ -1,0 +1,469 @@
+🥛 GauAmrut
+
+Software Requirements Specification (SRS)
+
+Version: 3.0
+Type: Multi-Tenant SaaS Platform
+
+1️⃣ Introduction
+1.1 Purpose
+
+This document specifies the requirements for GauAmrut – Smart Multi-Milkman Management System, a web-based SaaS platform that enables multiple independent milkmen to digitally manage milk distribution, customer records, billing, payments, product sales, and their own branded dairy identity.
+
+The system allows milkmen to:
+
+Register on the platform
+
+Set their own Business Name (Brand Name)
+
+Receive a unique connection code
+
+Allow customers to connect using that code
+
+1.2 Scope
+
+GauAmrut will:
+
+Allow multiple milkmen to register.
+
+Allow each milkman to set and manage their own Business Name.
+
+Generate unique Milkman Codes.
+
+Allow customers to connect using the code.
+
+Display milkman Business Name to connected customers.
+
+Provide isolated dashboards per milkman.
+
+Manage daily milk records (Cow/Buffalo, Morning/Evening).
+
+Generate monthly reports with PDF export (including Business Name on bill).
+
+Handle payments (Cash & Online).
+
+Support milk product sales (Ghee, Chhass, Dahi, etc.).
+
+Provide notifications & dispute system.
+
+Offer admin monitoring panel.
+
+Support subscription-based usage (optional business model).
+
+1.3 Definitions
+Term	Meaning
+Milkman Code	Unique alphanumeric code generated for each milkman
+Business Name	Custom brand name set by milkman (e.g., “Jay Dwarkadhish”)
+Multi-Tenant	Multiple users with isolated data under one system
+SaaS	Software as a Service
+Dashboard	Role-specific homepage
+Shift	Morning or Evening milk delivery
+2️⃣ Overall Description
+2.1 Product Perspective
+
+GauAmrut is:
+
+A cloud-based SaaS platform.
+
+Accessible via web browser and mobile devices.
+
+Designed to serve thousands of milkmen independently.
+
+Built with multi-tenant data isolation architecture.
+
+Designed to allow each milkman to operate as an independent digital dairy business under their own Business Name.
+
+Example:
+
+Milkman A → “Jay Dwarkadhish”
+Milkman B → “Gir Amrut Dairy”
+
+2.2 Product Functions
+
+The system provides:
+
+Milkman Registration & Code Generation
+
+Business Name Management
+
+Customer Registration via Milkman Code
+
+Daily Milk Record Entry
+
+Monthly Summary & PDF Reports
+
+Customer Management
+
+Payment Management
+
+Milk Products Management
+
+Notification & Dispute Handling
+
+Admin Panel
+
+Subscription Management
+
+2.3 User Classes
+User	Description
+Admin	Platform manager
+Milkman	Business operator
+Customer	End consumer
+2.4 Operating Environment
+
+Web Browser (Chrome, Edge, Firefox)
+
+Android/iOS Browser
+
+Cloud Server (AWS/Azure/GCP)
+
+Frontend(HTML, CSS, Javascript, React)
+
+Backend (Node.js)
+
+Database (MySQL)
+
+2.5 Constraints
+
+Requires Internet connection.
+
+Secure payment gateway integration required.
+
+Data isolation mandatory.
+
+Must support scaling.
+
+3️⃣ Functional Requirements
+3.1 User Registration & Authentication
+FR-1: Milkman Registration
+
+System shall allow milkman to register.
+
+During registration, system shall require:
+
+Name
+
+Mobile Number
+
+Email
+
+Password
+
+Business Name
+
+FR-2: Business Name Management
+
+System shall:
+
+Require Business Name during registration.
+
+Store Business Name in database.
+
+Allow milkman to edit Business Name.
+
+Display Business Name on:
+
+Milkman Dashboard
+
+Customer Dashboard
+
+Monthly Reports
+
+PDF Bills
+
+Allow Admin to view Business Name.
+
+Associate Business Name with milkman_id.
+
+FR-3: Milkman Code Generation
+
+System shall generate a unique Milkman Code.
+
+Code shall be:
+
+6–8 character alphanumeric.
+
+Unique across the platform.
+
+FR-4: Customer Registration
+
+Customer shall register using Milkman Code.
+
+System shall:
+
+Validate the code.
+
+Display Milkman Business Name before confirming connection.
+
+Link customer to only one milkman.
+
+FR-5: Role-Based Login
+
+System shall support:
+
+Admin
+
+Milkman
+
+Customer
+
+System shall enforce role-based access control.
+
+3.2 Multi-Tenant Data Isolation
+
+System shall:
+
+Ensure milkman can access only their own customers and records.
+
+Prevent cross-milkman data access.
+
+Link all records using milkman_id.
+
+Maintain Business Name separation per tenant.
+
+3.3 Daily Milk Record Management
+
+Milkman shall:
+
+Select active customer.
+
+Select milk type (Cow/Buffalo).
+
+Select shift (Morning/Evening).
+
+Enter quantity.
+
+Apply rate per liter.
+
+System shall auto-calculate total.
+
+System shall save record.
+
+System shall update customer balance automatically.
+
+3.4 Monthly Summary & Reporting
+
+System shall:
+
+Generate monthly report per customer.
+
+Display:
+
+Date
+
+Shift
+
+Quantity
+
+Rate
+
+Amount
+
+Calculate total monthly bill.
+
+Include Milkman Business Name in report header.
+
+Allow PDF download:
+
+Full customer list
+
+Individual customer report.
+
+3.5 Customer Management
+
+Milkman shall:
+
+Add customer with start date.
+
+Deactivate customer with end date.
+
+Preserve historical data.
+
+Reflect updates in daily record section.
+
+3.6 Payment Management
+
+System shall:
+
+Record cash payments.
+
+Support online payment integration.
+
+Generate payment receipts.
+
+Update payment status (Paid/Pending).
+
+Maintain payment history.
+
+3.7 Milk Product Management
+
+Milkman shall:
+
+Add milk-based products (Ghee, Chhass, Dahi, etc.).
+
+Set product price.
+
+View product orders.
+
+Customer shall:
+
+Place product orders.
+
+View order status.
+
+3.8 Notification & Dispute System
+
+System shall:
+
+Allow customer to report incorrect record.
+
+Notify milkman of dispute.
+
+Notify customer on:
+
+Bill generation
+
+Payment confirmation
+
+Order status update.
+
+3.9 Admin Panel
+
+Admin shall:
+
+View all milkmen.
+
+View Milkman Business Names.
+
+Activate/deactivate accounts.
+
+Monitor subscriptions.
+
+View system analytics.
+
+Handle system-level disputes.
+
+3.10 Subscription Management (Optional Business Feature)
+
+System shall:
+
+Allow milkman to choose subscription plan.
+
+Notify before expiry.
+
+Restrict features after expiry (if unpaid).
+
+4️⃣ Non-Functional Requirements
+4.1 Security
+
+Passwords shall be encrypted.
+
+HTTPS shall be used.
+
+JWT/session-based authentication.
+
+Role-based authorization.
+
+Data isolation between tenants.
+
+Secure payment compliance.
+
+4.2 Performance
+
+Dashboard load time ≤ 3 seconds.
+
+Report generation ≤ 5 seconds.
+
+System shall support:
+
+10,000+ milkmen
+
+1,00,000+ customers.
+
+4.3 Scalability
+
+Support horizontal scaling.
+
+Database indexing required.
+
+Cloud deployment recommended.
+
+4.4 Reliability
+
+Uptime ≥ 99%.
+
+Backup system implemented.
+
+No duplicate entries allowed.
+
+4.5 Usability
+
+Simple UI for non-technical users.
+
+Business Name clearly visible.
+
+Mobile responsive.
+
+Gujarati & English support.
+
+4.6 Maintainability
+
+Modular architecture.
+
+API-based backend.
+
+Clean code documentation.
+
+4.7 Data Integrity
+
+All records linked via milkman_id.
+
+Business Name stored in milkmen table.
+
+Historical records cannot be permanently deleted.
+
+Automatic daily backup.
+
+5️⃣ System Architecture Overview
+
+Multi-Tenant SaaS Model
+
+Cloud Hosted
+
+Separate Logical Data per Milkman
+
+Business Identity Layer
+
+Secure Payment Integration
+
+Admin Monitoring Layer
+
+6️⃣ Future Enhancements
+
+Mobile Application
+
+AI Demand Prediction
+
+Advanced Analytics Dashboard
+
+Inventory Management
+
+Multi-location distribution
+
+Custom Logo upload for Business Name
+
+🎯 Final Summary
+
+GauAmrut v3.0 is:
+
+A scalable SaaS platform
+
+Multi-milkman supported
+
+Code-based customer linking system
+
+Business Name based identity system
+
+Secure, isolated, cloud-ready
+
+Startup-ready architecture

@@ -1,0 +1,29 @@
+i want to build a milk management system for a milk man who is every day sell the milk to his customers. 4 main functionality i want there are : add today's milk record, view monthly summery, manage customers and payment. 
+
+add today's record
+ ---> separate two type (cow and buffalo)
+-->list of all active customers
+--> shift(moring and evening)
+-->rate per liter(separate for cow and buffalo)
+--> total amount
+-->save
+
+
+view monthly summory
+--> there should be the details of all coustomers with milk taken pre day per shift rate and amount.
+--> milkman can download pdf of all customer with all details 
+--> can also download the particular customer detials.
+
+manage customer
+-->milkman can add the another customer by selecting the date of starting and there should be reflect in add today's record  
+-->can also remove the existing customer by selecting the date(but his data should remain in the system for the proof as he has taken the milk till the particular date.)
+
+payment section
+--> there should be secure payment system 
+
+
+(milking is the main business, but milkman is also selling milk based products like ghee, chhass, dahi etc. there should be a different section for it.)
+
+
+there should be a different home pages as milkman and customer.
+notification for the both(if customer show the milk details, and he found any mistake then he can notify the milkman, he should also be able to order other milk product like ghee, chhass, dahi etc. and there should be reflected in the particular section.)
