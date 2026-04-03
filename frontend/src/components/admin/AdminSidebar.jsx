@@ -90,6 +90,7 @@ function AdminSidebar({
           <NavLink
             key={item.path}
             to={item.path}
+            end={item.path === '/admin'}
             onClick={() => setSidebarOpen(false)}
             className={({ isActive }) =>
               `sidebar-link ${isActive ? 'sidebar-link-active' : ''} ${isCollapsed ? 'justify-center px-2' : ''}`
@@ -123,3 +124,4 @@ function AdminSidebar({
 }
 
 export default AdminSidebar;
+

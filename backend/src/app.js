@@ -12,6 +12,21 @@ const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 // Initialize Express App
 const app = express();
 
+const getAllowedOrigins = () => {
+  const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return Array.from(new Set([
+    ...configuredOrigins,
+    'http://localhost:3000',
+    'http://127.0.0.1:3000'
+  ]));
+};
+
+const allowedOrigins = getAllowedOrigins();
+
 // ===========================
 // MIDDLEWARE SETUP
 // ===========================
@@ -19,7 +34,22 @@ const app = express();
 // Security Middleware
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.port === '3000') {
+        return callback(null, true);
+      }
+    } catch (_error) {
+      // Ignore invalid origin and reject below.
+    }
+
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization']
@@ -225,21 +255,18 @@ const startServer = async () => {
 
     // Start Server
     const PORT = process.env.PORT || 5000;
+    const HOST = process.env.HOST || '0.0.0.0';
     const server = http.createServer(app);
     initSocket(server);
 
-    server.listen(PORT, () => {
-      console.log(`
-╔═══════════════════════════════════════╗
-║  🥛 GauAmrut API Server Started      ║
-╚═══════════════════════════════════════╝
-  Port: ${PORT}
-  Environment: ${process.env.NODE_ENV || 'development'}
-  Database: ${process.env.DB_NAME || 'gauamrut'}
-  
-  API Docs: http://localhost:${PORT}/api
-  Health Check: http://localhost:${PORT}/api/health
-      `);
+    server.listen(PORT, HOST, () => {
+      console.log('GauAmrut API Server Started');
+      console.log(`Port: ${PORT}`);
+      console.log(`Host: ${HOST}`);
+      console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+      console.log(`Database: ${process.env.DB_NAME || 'gauamrut'}`);
+      console.log(`API Docs: http://localhost:${PORT}/api`);
+      console.log(`Health Check: http://localhost:${PORT}/api/health`);
     });
 
     // Graceful Shutdown
@@ -262,3 +289,5 @@ const startServer = async () => {
 startServer();
 
 module.exports = app;
+
+
