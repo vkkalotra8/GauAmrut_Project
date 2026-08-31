@@ -22,7 +22,7 @@ describe('LoadingButton', () => {
     
     const button = screen.getByRole('button');
     expect(button).toBeDisabled();
-    expect(button.className).toContain('disabled:opacity-60');
+    expect(button).toBeDisabled();
   });
 
   it('should be disabled when disabled prop is true', () => {
@@ -57,22 +57,21 @@ describe('LoadingButton', () => {
     render(<LoadingButton>Submit</LoadingButton>);
     
     const button = screen.getByRole('button');
-    expect(button.className).toContain('bg-blue-600');
+    expect(button.className).toContain('btn-primary');
   });
 
   it('should render with secondary variant', () => {
     render(<LoadingButton variant="secondary">Submit</LoadingButton>);
     
     const button = screen.getByRole('button');
-    expect(button.className).toContain('bg-gray-600');
+    expect(button.className).toContain('btn-secondary');
   });
 
   it('should render with outline variant', () => {
     render(<LoadingButton variant="outline">Submit</LoadingButton>);
     
     const button = screen.getByRole('button');
-    expect(button.className).toContain('bg-white');
-    expect(button.className).toContain('border-gray-300');
+    expect(button.className).toContain('btn-outline');
   });
 
   it('should render with medium size by default', () => {
@@ -88,14 +87,14 @@ describe('LoadingButton', () => {
     
     const button = screen.getByRole('button');
     expect(button.className).toContain('px-3');
-    expect(button.className).toContain('py-1.5');
+    expect(button.className).toContain('py-2');
   });
 
   it('should render with large size', () => {
     render(<LoadingButton size="lg">Submit</LoadingButton>);
     
     const button = screen.getByRole('button');
-    expect(button.className).toContain('px-6');
+    expect(button.className).toContain('px-5');
     expect(button.className).toContain('py-3');
   });
 

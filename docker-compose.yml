@@ -4,17 +4,45 @@ services:
     container_name: gauamrut-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-gauamrut}
       MYSQL_USER: ${MYSQL_USER:-gauamrut}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-gauamrut}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
     ports:
-      - "3306:3306"
+      - "${DB_BIND_ADDRESS:-127.0.0.1}:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: npm run migrate
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${MIGRATION_DB_USER:-${MYSQL_USER:-gauamrut}}
+      DB_PASSWORD: ${MIGRATION_DB_PASSWORD:-${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}}
+      DB_NAME: ${MYSQL_DATABASE:-gauamrut}
+
+  redis:
+    image: redis:7-alpine
+    container_name: gauamrut-redis
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -26,7 +54,9 @@ services:
     container_name: gauamrut-backend
     restart: unless-stopped
     depends_on:
-      db:
+      migrate:
+        condition: service_completed_successfully
+      redis:
         condition: service_healthy
     environment:
       NODE_ENV: production
@@ -34,19 +64,56 @@ services:
       DB_HOST: db
       DB_PORT: 3306
       DB_USER: ${MYSQL_USER:-gauamrut}
-      DB_PASSWORD: ${MYSQL_PASSWORD:-gauamrut}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       DB_NAME: ${MYSQL_DATABASE:-gauamrut}
+      BACKUP_DIR: /app/backups
+      OFFSITE_BACKUP_DIR: /offsite-backups
+      REQUIRE_OFFSITE_BACKUP: 
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      JWT_EXPIRATION: 7d
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?SETTINGS_ENCRYPTION_KEY is required}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+      ENABLE_GLOBAL_RATE_LIMIT: ${ENABLE_GLOBAL_RATE_LIMIT:-true}
+      API_RATE_LIMIT_MAX: ${API_RATE_LIMIT_MAX:-300}
+      API_BODY_LIMIT: ${API_BODY_LIMIT:-1mb}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-tls}
       SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      NOTIFY_EMAIL_ENABLED: ${NOTIFY_EMAIL_ENABLED:-false}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v23.0}
+      REQUIRE_WHATSAPP_OTP: ${REQUIRE_WHATSAPP_OTP:-true}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_OTP_TEMPLATE: ${WHATSAPP_OTP_TEMPLATE:-}
+      WHATSAPP_OTP_LANGUAGE: ${WHATSAPP_OTP_LANGUAGE:-en}
+      WHATSAPP_COUNTRY_CODE: ${WHATSAPP_COUNTRY_CODE:-91}
+      WHATSAPP_ALERTS_ENABLED: ${WHATSAPP_ALERTS_ENABLED:-true}
+      WHATSAPP_TEMPLATE_LANGUAGE: ${WHATSAPP_TEMPLATE_LANGUAGE:-en}
+      WHATSAPP_DELIVERY_TEMPLATE: ${WHATSAPP_DELIVERY_TEMPLATE:-}
+      WHATSAPP_PAYMENT_TEMPLATE: ${WHATSAPP_PAYMENT_TEMPLATE:-}
+      WHATSAPP_BILLING_TEMPLATE: ${WHATSAPP_BILLING_TEMPLATE:-}
+      WHATSAPP_OUTBOX_CRON: ${WHATSAPP_OUTBOX_CRON:-* * * * *}
+      MONTHLY_BILLING_ENABLED: ${MONTHLY_BILLING_ENABLED:-true}
+      MONTHLY_BILLING_CRON: ${MONTHLY_BILLING_CRON:-5 0 1 * *}
+      MONTHLY_BILLING_TIMEZONE: ${MONTHLY_BILLING_TIMEZONE:-Asia/Kolkata}
+      REDIS_CACHE_ENABLED: ${REDIS_CACHE_ENABLED:-true}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_CACHE_PREFIX: ${REDIS_CACHE_PREFIX:-gauamrut:v1}
+      REDIS_CONNECT_TIMEOUT_MS: ${REDIS_CONNECT_TIMEOUT_MS:-1500}
+      REDIS_CUSTOMER_TTL_SECONDS: ${REDIS_CUSTOMER_TTL_SECONDS:-300}
+      REDIS_DASHBOARD_TTL_SECONDS: ${REDIS_DASHBOARD_TTL_SECONDS:-60}
     ports:
-      - "5000:5000"
+      - '${API_BIND_ADDRESS:-127.0.0.1}:5000:5000'
+    volumes:
+      - backup_data:/app/backups
+      - :/offsite-backups
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:5000/api/health"]
       interval: 15s
@@ -58,15 +125,16 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:5000/api}
+        VITE_API_URL: ${VITE_API_URL:-/api}
         VITE_API_TIMEOUT: ${VITE_API_TIMEOUT:-30000}
+        VITE_WS_URL: ${VITE_WS_URL:-}
     container_name: gauamrut-frontend
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "8080:80"
+      - '${FRONTEND_BIND_ADDRESS:-127.0.0.1}:8080:80'
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost/health"]
       interval: 15s
@@ -75,3 +143,4 @@ services:
 
 volumes:
   mysql_data:
+  backup_data:

@@ -6,9 +6,8 @@
 ## 🚀 Quick Access
 
 **Admin URL:** `http://localhost:5173/admin`  
-**Test Credentials:**  
-- Email: `gauamrut.official@gmail.com`  
-- Password: `Har@2007`
+**Admin provisioning:** Run `npm run admin:ensure` from `backend/` with temporary
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables. Never commit credentials.
 
 ---
 

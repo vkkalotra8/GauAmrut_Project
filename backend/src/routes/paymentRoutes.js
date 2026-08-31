@@ -5,7 +5,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { authenticate, authorize, enforceMilkmanAccess } = require('../middleware/auth');
+const { authenticate, authorize, enforceMilkmanAccess, enforceMilkmanCustomerAccess } = require('../middleware/auth');
 const paymentController = require('../controllers/paymentController');
 
 // All payment routes require authentication and milkman role
@@ -23,7 +23,7 @@ router.get('/milkmen/:milkman_id', paymentController.getPayments);
  * GET /api/payments/milkmen/:milkman_id/customers/:customer_id
  * Get payments for a specific customer
  */
-router.get('/milkmen/:milkman_id/customers/:customer_id', paymentController.getCustomerPayments);
+router.get('/milkmen/:milkman_id/customers/:customer_id', enforceMilkmanCustomerAccess(), paymentController.getCustomerPayments);
 
 /**
  * POST /api/payments/milkmen/:milkman_id
@@ -31,6 +31,8 @@ router.get('/milkmen/:milkman_id/customers/:customer_id', paymentController.getC
  * Body: { customer_id, paid_amount, payment_month?, payment_method?, notes? }
  */
 router.post('/milkmen/:milkman_id', paymentController.recordPayment);
+router.get('/milkmen/:milkman_id/requests', paymentController.getCashPaymentRequests);
+router.patch('/milkmen/:milkman_id/requests/:request_id', paymentController.reviewPaymentRequest);
 
 /**
  * PUT /api/payments/milkmen/:milkman_id/:payment_id
@@ -60,3 +62,4 @@ router.get('/milkmen/:milkman_id/summary', paymentController.getPaymentSummary);
 router.get('/milkmen/:milkman_id/outstanding', paymentController.getOutstandingPayments);
 
 module.exports = router;
+

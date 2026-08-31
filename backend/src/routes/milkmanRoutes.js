@@ -5,6 +5,7 @@ const {
   updateProfile,
   regenerateCode,
   getCustomers,
+  saveCustomerRouteOrder,
   addNewCustomer,
   updateCustomerInfo,
   deactivateCustomerAccount,
@@ -14,7 +15,7 @@ const {
   getDisputesForMilkman,
   updateDisputeForMilkman
 } = require('../controllers/milkmanController');
-const { authenticate, authorize, enforceMilkmanAccess } = require('../middleware/auth');
+const { authenticate, authorize, enforceMilkmanAccess, enforceMilkmanCustomerAccess } = require('../middleware/auth');
 
 router.use(authenticate, authorize('milkman'));
 router.use('/:id', enforceMilkmanAccess('id'));
@@ -76,28 +77,30 @@ router.get('/:id/customers', getCustomers);
  */
 router.post('/:id/customers', addNewCustomer);
 
+router.put('/:id/customers/route-order', saveCustomerRouteOrder);
+
 /**
  * PUT /api/milkmen/:id/customers/:customer_id
  * Update customer details
  */
-router.put('/:id/customers/:customer_id', updateCustomerInfo);
+router.put('/:id/customers/:customer_id', enforceMilkmanCustomerAccess(), updateCustomerInfo);
 
 /**
  * DELETE /api/milkmen/:id/customers/:customer_id
  * Deactivate customer (soft delete)
  */
-router.delete('/:id/customers/:customer_id', deactivateCustomerAccount);
+router.delete('/:id/customers/:customer_id', enforceMilkmanCustomerAccess(), deactivateCustomerAccount);
 
 /**
  * PATCH /api/milkmen/:id/customers/:customer_id/reactivate
  * Reactivate inactive customer
  */
-router.patch('/:id/customers/:customer_id/reactivate', reactivateCustomerAccount);
+router.patch('/:id/customers/:customer_id/reactivate', enforceMilkmanCustomerAccess(), reactivateCustomerAccount);
 
 /**
  * DELETE /api/milkmen/:id/customers/:customer_id/permanent
  * Permanently remove customer from active operations (history-safe soft removal)
  */
-router.delete('/:id/customers/:customer_id/permanent', removeCustomerPermanentlyAccount);
+router.delete('/:id/customers/:customer_id/permanent', enforceMilkmanCustomerAccess(), removeCustomerPermanentlyAccount);
 
 module.exports = router;

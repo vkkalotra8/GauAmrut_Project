@@ -45,6 +45,18 @@ const Customer = sequelize.define('Customer', {
     allowNull: false,
     defaultValue: 0
   },
+  default_morning_cow_qty: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  default_morning_buffalo_qty: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  default_evening_cow_qty: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  default_evening_buffalo_qty: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  morning_route_order: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 2147483647 },
+  evening_route_order: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 2147483647 },
+  preferred_language: {
+    type: DataTypes.STRING(10),
+    allowNull: false,
+    defaultValue: 'en',
+    validate: { isIn: [['en', 'hi', 'gu']] }
+  },
   start_date: {
     type: DataTypes.DATE,
     allowNull: false

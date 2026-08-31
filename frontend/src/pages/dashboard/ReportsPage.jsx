@@ -68,6 +68,11 @@ function ReportsPage() {
     window.URL.revokeObjectURL(url);
   };
 
+  const pdfFileName = (customerName, label) => {
+    const safeName = String(customerName || 'All Customers').trim().replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return `${safeName}_${new Date().toISOString().slice(0, 10)}_${label}.pdf`;
+  };
+
   const handleExportAllCustomersPdf = async () => {
     if (!user?.milkman_id) return;
     try {
@@ -78,7 +83,7 @@ function ReportsPage() {
         month,
         year
       });
-      downloadBlob(blob, `all-customers-summary-${month}-${year}.pdf`);
+      downloadBlob(blob, pdfFileName('All Customers', 'Monthly_Summary'));
     } catch (err) {
       setError(err.message || 'Failed to export all customers PDF');
     } finally {
@@ -97,7 +102,8 @@ function ReportsPage() {
         month,
         year
       });
-      downloadBlob(blob, `customer-report-${selectedCustomerId}-${month}-${year}.pdf`);
+      const selectedCustomer = customers.find((customer) => String(customer.id) === String(selectedCustomerId));
+      downloadBlob(blob, pdfFileName(selectedCustomer?.full_name, 'Monthly_Report'));
     } catch (err) {
       setError(err.message || 'Failed to export customer PDF');
     } finally {

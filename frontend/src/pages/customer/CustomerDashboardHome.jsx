@@ -71,7 +71,11 @@ function CustomerDashboardHome() {
     );
   }
 
-  const milkmanInfo = profile?.milkman || stats?.milkman || {};
+  const milkmanInfo = {
+    ...(stats?.milkman || {}),
+    ...(profile?.milkman || {})
+  };
+  const memberSinceDate = profile?.start_date || profile?.created_at || user?.start_date || user?.created_at;
 
   return (
     <div className="space-y-6">
@@ -81,10 +85,22 @@ function CustomerDashboardHome() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card title="Today Delivery" value={`${Number(stats?.deliveries?.today || 0).toFixed(2)}L`} sub={`Month: ${Number(stats?.deliveries?.thisMonth || 0).toFixed(2)}L`} />
-        <Card title="Pending Balance" value={`Rs ${Number(stats?.payments?.pending || 0).toLocaleString()}`} sub="Amount to pay" />
+        <Card
+          title="Today Delivery"
+          value={`${Number(stats?.deliveries?.today || 0).toFixed(2)}L`}
+          sub={`This month: ${Number(stats?.deliveries?.thisMonth || 0).toFixed(2)}L (same as Delivery History)`}
+        />
+        <Card
+          title="Pending Balance"
+          value={`Rs ${Number(stats?.payments?.pending ?? stats?.payments?.pending_balance ?? 0).toLocaleString()}`}
+          sub="Total due across all billing months"
+        />
         <Card title="Total Orders" value={stats?.orders?.total || 0} sub="Products ordered" />
-        <Card title="This Month Bill" value={`Rs ${Number(stats?.payments?.thisMonth || 0).toLocaleString()}`} sub="Current month amount" />
+        <Card
+          title="This Month Bill"
+          value={`Rs ${Number(stats?.payments?.thisMonth || 0).toLocaleString()}`}
+          sub="Milk delivered this month (matches Delivery History)"
+        />
       </div>
 
       <div className="card">
@@ -171,13 +187,22 @@ function CustomerDashboardHome() {
           <div>
             <p className="text-sm text-gray-600 mb-1">Member Since</p>
             <p className="text-base font-medium text-gray-900">
-              {profile?.start_date ? new Date(profile.start_date).toLocaleDateString() : '-'}
+              {memberSinceDate ? new Date(memberSinceDate).toLocaleDateString() : '-'}
             </p>
           </div>
           <div>
-            <p className="text-sm text-gray-600 mb-1">Current Month Collection</p>
+            <p className="text-sm text-gray-600 mb-1">All-time delivery (totals)</p>
+            <p className="text-base font-medium text-gray-900">
+              {Number(stats?.deliveries?.lifetimeQuantity ?? 0).toFixed(2)}L
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              Rs {Number(stats?.deliveries?.lifetimeAmount ?? 0).toLocaleString()} — same basis as Delivery History (all time)
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600 mb-1">This month (calendar)</p>
             <p className="text-base font-medium text-gray-900">{Number(stats?.deliveries?.thisMonth || 0).toFixed(2)}L</p>
-            <p className="text-xs text-gray-500 mt-1">Rs {Number(stats?.payments?.thisMonth || 0).toFixed(2)} total</p>
+            <p className="text-xs text-gray-500 mt-1">Rs {Number(stats?.payments?.thisMonth || 0).toLocaleString()} billed</p>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import MobileBottomNav from '../common/MobileBottomNav';
 
 /**
  * Main dashboard layout wrapper for milkman dashboard
@@ -39,12 +40,13 @@ function DashboardLayout({ children, pageTitle = 'Dashboard' }) {
           profilePath="/dashboard/profile"
         />
 
-        <main className="min-h-0 flex-1 overflow-y-auto">
+        <main className="min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
           <div className="page-wrap animate-rise-in">
             {children}
           </div>
         </main>
       </div>
+      <MobileBottomNav role="milkman" onMore={() => setSidebarOpen(true)} />
 
       {sidebarOpen && (
         <div

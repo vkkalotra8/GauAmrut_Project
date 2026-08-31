@@ -2,42 +2,15 @@ const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { Milkman, Customer } = require('../models');
 const { getJwtSecret } = require('../utils/helpers');
+const { getAllowedOrigins, createOriginValidator } = require('../config/cors');
 
 let io;
-
-const getAllowedOrigins = () => {
-  const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-  return Array.from(new Set([
-    ...configuredOrigins,
-    'http://localhost:3000',
-    'http://127.0.0.1:3000'
-  ]));
-};
 
 const initSocket = (server) => {
   const allowedOrigins = getAllowedOrigins();
   io = new Server(server, {
     cors: {
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-          return callback(null, true);
-        }
-
-        try {
-          const parsedOrigin = new URL(origin);
-          if (parsedOrigin.port === '3000') {
-            return callback(null, true);
-          }
-        } catch (_error) {
-          // Ignore invalid origin and reject below.
-        }
-
-        return callback(new Error('Not allowed by CORS'));
-      },
+      origin: createOriginValidator(allowedOrigins),
       credentials: true
     }
   });

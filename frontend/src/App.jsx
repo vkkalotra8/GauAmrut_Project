@@ -1,13 +1,16 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import Toaster from './components/common/Toaster';
 import ErrorBoundary from './components/common/ErrorBoundary';
-import { LoginPage } from './pages/auth/LoginPage';
-import { RegisterPage } from './pages/auth/RegisterPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import Dashboard from './pages/Dashboard';
-import CustomerDashboard from './pages/CustomerDashboard';
-import AdminDashboard from './pages/AdminDashboard';
+import RouteLoader from './components/common/RouteLoader';
+
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const CustomerDashboard = lazy(() => import('./pages/CustomerDashboard'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 /**
  * Protected route wrapper - ensures user is authenticated and has required role
@@ -52,7 +55,8 @@ function App() {
     <ErrorBoundary>
       <Router>
         <Toaster />
-        <Routes>
+        <Suspense fallback={<RouteLoader />}>
+          <Routes>
           {/* Public Routes */}
           <Route path="/auth/login" element={<LoginPage />} />
           <Route path="/auth/register" element={<RegisterPage />} />
@@ -101,7 +105,8 @@ function App() {
 
           {/* 404 Route */}
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </Router>
     </ErrorBoundary>
   );

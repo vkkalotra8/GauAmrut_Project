@@ -13,19 +13,21 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse, userName, businessName }) {
+  const { t } = useTranslation();
   const location = useLocation();
 
   const navItems = [
-    { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', exact: true },
-    { label: 'Customers', icon: Users, path: '/dashboard/customers' },
-    { label: 'Milk Records', icon: Milk, path: '/dashboard/records' },
-    { label: 'Payments', icon: Wallet, path: '/dashboard/payments' },
-    { label: 'Products', icon: Package, path: '/dashboard/products' },
-    { label: 'Disputes', icon: AlertTriangle, path: '/dashboard/disputes' },
-    { label: 'Reports', icon: FileBarChart2, path: '/dashboard/reports' },
-    { label: 'Profile', icon: User, path: '/dashboard/profile' }
+    { label: t('common.dashboard'), icon: LayoutDashboard, path: '/dashboard', exact: true },
+    { label: t('common.customers'), icon: Users, path: '/dashboard/customers' },
+    { label: t('nav.milkRecords'), icon: Milk, path: '/dashboard/records' },
+    { label: t('common.payments'), icon: Wallet, path: '/dashboard/payments' },
+    { label: t('common.products'), icon: Package, path: '/dashboard/products' },
+    { label: t('common.disputes'), icon: AlertTriangle, path: '/dashboard/disputes' },
+    { label: t('common.reports'), icon: FileBarChart2, path: '/dashboard/reports' },
+    { label: t('common.profile'), icon: User, path: '/dashboard/profile' }
   ];
 
   const isActive = (path, exact = false) => (exact ? location.pathname === path : location.pathname.startsWith(path));
@@ -49,7 +51,7 @@ function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse, userN
         <div className="flex items-center gap-2">
           <button
             onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden"
+            className="touch-target inline-flex items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden"
             aria-label="Close sidebar"
           >
             <X size={18} />
@@ -73,7 +75,7 @@ function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse, userN
             {!isCollapsed && (
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-white">{userName || 'User'}</p>
-                <p className="mt-1 text-xs text-slate-400">Milkman workspace</p>
+                <p className="mt-1 text-xs text-slate-400">{t('nav.milkmanWorkspace')}</p>
               </div>
             )}
           </div>

@@ -4,7 +4,14 @@ const { authenticate, authorize, customerIsolation } = require('../middleware/au
 const {
   getDashboardStats,
   getDeliveryRecords,
+  exportRecordsPdf,
+  exportRecordsCsv,
   getPayments,
+  getCashPaymentRequests,
+  submitOnlinePayment,
+  submitCashPayment,
+  exportPaymentInvoice,
+  exportPaymentStatement,
   getProducts,
   getOrders,
   createOrder,
@@ -13,37 +20,36 @@ const {
   createDispute,
   postDisputeReply,
   getProfile,
-  updateProfile
+  updateProfile,
+  getDeliveryAdjustments,
+  createDeliveryAdjustment,
+  cancelDeliveryAdjustment
 } = require('../controllers/customerController');
 
-// All customer routes require authentication and customer role
 router.use(authenticate, authorize('customer'));
 
-// Dashboard stats
 router.get('/:customer_id/dashboard', customerIsolation, getDashboardStats);
-
-// Delivery records
 router.get('/:customer_id/records', customerIsolation, getDeliveryRecords);
-
-// Payments
+router.get('/:customer_id/records/export-pdf', customerIsolation, exportRecordsPdf);
+router.get('/:customer_id/records/export-csv', customerIsolation, exportRecordsCsv);
+router.get('/:customer_id/payments/requests', customerIsolation, getCashPaymentRequests);
+router.post('/:customer_id/payments/cash-request', customerIsolation, submitCashPayment);
 router.get('/:customer_id/payments', customerIsolation, getPayments);
-
-// Products
+router.post('/:customer_id/payments/online-pay', customerIsolation, submitOnlinePayment);
+router.get('/:customer_id/payments/export-invoice', customerIsolation, exportPaymentInvoice);
+router.get('/:customer_id/payments/export-statement', customerIsolation, exportPaymentStatement);
 router.get('/:customer_id/products', customerIsolation, getProducts);
-
-// Product orders
 router.get('/:customer_id/orders', customerIsolation, getOrders);
 router.post('/:customer_id/orders', customerIsolation, createOrder);
 router.patch('/:customer_id/orders/:order_id/cancel', customerIsolation, cancelOrder);
-
-// Disputes
 router.get('/:customer_id/disputes', customerIsolation, getDisputes);
 router.post('/:customer_id/disputes', customerIsolation, createDispute);
 router.patch('/:customer_id/disputes/:dispute_id/reply', customerIsolation, postDisputeReply);
 router.post('/:customer_id/disputes/:dispute_id/reply', customerIsolation, postDisputeReply);
-
-// Profile
 router.get('/:customer_id/profile', customerIsolation, getProfile);
 router.put('/:customer_id/profile', customerIsolation, updateProfile);
+router.get('/:customer_id/delivery-adjustments', customerIsolation, getDeliveryAdjustments);
+router.post('/:customer_id/delivery-adjustments', customerIsolation, createDeliveryAdjustment);
+router.patch('/:customer_id/delivery-adjustments/:adjustment_id/cancel', customerIsolation, cancelDeliveryAdjustment);
 
 module.exports = router;

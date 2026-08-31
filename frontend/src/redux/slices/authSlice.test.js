@@ -15,6 +15,7 @@ describe('authSlice', () => {
   beforeEach(() => {
     // Clear localStorage before each test
     localStorage.clear();
+    sessionStorage.clear();
     
     initialState = {
       isAuthenticated: false,
@@ -47,9 +48,8 @@ describe('authSlice', () => {
       expect(state.loading).toBe(false);
       expect(state.error).toBeNull();
       
-      // Check localStorage
-      expect(localStorage.getItem('token')).toBe(mockToken);
-      expect(JSON.parse(localStorage.getItem('user'))).toEqual(mockUser);
+      expect(sessionStorage.getItem('token')).toBe(mockToken);
+      expect(JSON.parse(sessionStorage.getItem('user'))).toEqual(mockUser);
     });
 
     it('should clear any existing errors', () => {
@@ -148,8 +148,7 @@ describe('authSlice', () => {
         phone: '1234567890'
       });
       
-      // Check localStorage is updated
-      const storedUser = JSON.parse(localStorage.getItem('user'));
+      const storedUser = JSON.parse(sessionStorage.getItem('user'));
       expect(storedUser.email).toBe('new@example.com');
       expect(storedUser.phone).toBe('1234567890');
     });

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { customerApi } from '../../services/api';
 import FormInput from '../../components/auth/FormInput';
+import i18n from '../../i18n';
 
 /**
  * Profile & Settings Page for Customers
@@ -13,6 +14,7 @@ function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [preferencesLoading, setPreferencesLoading] = useState(false);
 
   const [profile, setProfile] = useState({
     fullName: '',
@@ -48,6 +50,10 @@ function ProfilePage() {
         };
         setProfile(profileData);
         setProfileForm(profileData);
+        setPreferences((prev) => ({
+          ...prev,
+          preferredLanguage: customer.preferred_language || 'en'
+        }));
       } catch (err) {
         console.error('Error fetching profile:', err);
         setError(err.message || 'Failed to load profile');
@@ -60,6 +66,7 @@ function ProfilePage() {
   }, [user?.customer_id, user?.email]);
 
   const [preferences, setPreferences] = useState({
+    preferredLanguage: 'en',
     deliveryTime: 'Morning (6-8 AM)',
     notifications: true,
     emailUpdates: true,
@@ -94,8 +101,21 @@ function ProfilePage() {
     }
   };
 
-  const handleSavePreferences = () => {
-    alert('Preferences updated successfully!');
+  const handleSavePreferences = async () => {
+    try {
+      setPreferencesLoading(true);
+      await customerApi.updateProfile(user.customer_id, {
+        preferred_language: preferences.preferredLanguage
+      });
+      localStorage.setItem('gauamrut_language', preferences.preferredLanguage);
+      document.documentElement.lang = preferences.preferredLanguage;
+      await i18n.changeLanguage(preferences.preferredLanguage);
+      alert('Preferences updated successfully!');
+    } catch (err) {
+      alert(err.message || 'Failed to update preferences');
+    } finally {
+      setPreferencesLoading(false);
+    }
   };
 
   if (loading) {
@@ -229,6 +249,19 @@ function ProfilePage() {
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Preferences</h2>
         
         <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Preferred Language</label>
+            <select
+              value={preferences.preferredLanguage}
+              onChange={(e) => setPreferences({ ...preferences, preferredLanguage: e.target.value })}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            >
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="gu">Gujarati</option>
+            </select>
+          </div>
+
           {/* Delivery Time */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Preferred Delivery Time</label>
@@ -291,9 +324,10 @@ function ProfilePage() {
           <div className="flex gap-3 pt-4 border-t border-gray-200">
             <button
               onClick={handleSavePreferences}
+              disabled={preferencesLoading}
               className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition"
             >
-              Save Preferences
+              {preferencesLoading ? 'Saving...' : 'Save Preferences'}
             </button>
           </div>
         </div>

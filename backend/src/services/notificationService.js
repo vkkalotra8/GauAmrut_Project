@@ -1,6 +1,7 @@
 const { Notification, User, Customer, Milkman } = require('../models');
 const { sendEmailNotification, sendSmsNotification } = require('./notificationChannels');
 const { emitToUser } = require('../realtime/socket');
+const { getRuntimeSettings } = require('./adminSettingsService');
 
 const createNotification = async ({
   recipientUserId,
@@ -19,7 +20,9 @@ const createNotification = async ({
     related_entity_id: relatedEntityId || null
   });
 
-  emitToUser(recipientUserId, 'notification:new', notification);
+  if (getRuntimeSettings().notifications.pushNotifications) {
+    emitToUser(recipientUserId, 'notification:new', notification);
+  }
 
   const user = await User.findByPk(recipientUserId);
   if (user?.email) {

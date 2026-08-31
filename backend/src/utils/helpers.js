@@ -60,10 +60,12 @@ const comparePassword = async (password, hash) => {
  */
 const generateToken = (payload) => {
   const jwt = require('jsonwebtoken');
+  const { getRuntimeSettings } = require('../services/adminSettingsService');
+  const configuredMinutes = Number(getRuntimeSettings().security.sessionTimeout || 30);
   const token = jwt.sign(
     payload,
     getJwtSecret(),
-    { expiresIn: process.env.JWT_EXPIRATION || '7d' }
+    { expiresIn: `${configuredMinutes}m` }
   );
   return token;
 };

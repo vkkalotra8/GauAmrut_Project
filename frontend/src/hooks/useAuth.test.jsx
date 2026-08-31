@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { useAuth } from './useAuth';
 import { createMockStore, createMockAuthState } from '../test/utils';
@@ -111,7 +111,7 @@ describe('useAuth', () => {
     it('should clear localStorage and dispatch logout action', () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
-      result.current.logout();
+      act(() => result.current.logout());
 
       expect(localStorage.getItem('token')).toBeNull();
       expect(localStorage.getItem('user')).toBeNull();

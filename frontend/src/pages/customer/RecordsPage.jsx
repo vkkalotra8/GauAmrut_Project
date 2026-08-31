@@ -2,11 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { customerApi } from '../../services/api';
 import FormInput from '../../components/auth/FormInput';
+import { CalendarDays, Plus, X } from 'lucide-react';
 
-/**
- * Customer Delivery History Page
- * Shows all milk deliveries from the milkman
- */
+const today = new Date().toISOString().split('T')[0];
+
+function downloadBlob(blob, fileName) {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+const pdfFileName = (customerName, label) => {
+  const safeName = String(customerName || 'Customer').trim().replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${safeName}_${new Date().toISOString().slice(0, 10)}_${label}.pdf`;
+};
+
 function RecordsPage() {
   const { user } = useAuth();
   const [records, setRecords] = useState([]);
@@ -14,28 +29,41 @@ function RecordsPage() {
     total_records: 0,
     total_quantity: 0,
     total_amount: 0,
-    current_month_quantity: 0
+    current_month_quantity: 0,
+    current_month_amount: 0
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [monthFilter, setMonthFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [csvLoading, setCsvLoading] = useState(false);
+  const [adjustments, setAdjustments] = useState([]);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleMessage, setScheduleMessage] = useState('');
+  const [scheduleForm, setScheduleForm] = useState({
+    adjustment_type: 'vacation', start_date: today, end_date: today, shift: 'all', cow_quantity: '', buffalo_quantity: '', note: ''
+  });
   const itemsPerPage = 10;
+
+  const getFilterParams = () => {
+    const params = {};
+    if (monthFilter) {
+      const startDate = new Date(`${monthFilter}-01`);
+      const endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
+      params.start_date = startDate.toISOString().split('T')[0];
+      params.end_date = endDate.toISOString().split('T')[0];
+    }
+    return params;
+  };
 
   const fetchRecords = async (silent = false) => {
     if (!user?.customer_id) return;
 
     try {
       if (!silent) setLoading(true);
-      const params = { page: currentPage, limit: itemsPerPage };
-
-      if (monthFilter) {
-        const startDate = new Date(`${monthFilter}-01`);
-        const endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
-        params.start_date = startDate.toISOString().split('T')[0];
-        params.end_date = endDate.toISOString().split('T')[0];
-      }
+      const params = { page: currentPage, limit: itemsPerPage, ...getFilterParams() };
 
       const response = await customerApi.getRecords(user.customer_id, params);
       setRecords(response.data?.records || []);
@@ -44,7 +72,8 @@ function RecordsPage() {
           total_records: 0,
           total_quantity: 0,
           total_amount: 0,
-          current_month_quantity: 0
+          current_month_quantity: 0,
+          current_month_amount: 0
         }
       );
       setPagination(response.data?.pagination || null);
@@ -57,9 +86,91 @@ function RecordsPage() {
     }
   };
 
+  const fetchAdjustments = async () => {
+    if (!user?.customer_id) return;
+    try {
+      const response = await customerApi.getDeliveryAdjustments(user.customer_id);
+      setAdjustments(response.data?.adjustments || []);
+    } catch (err) {
+      setError(err.message || 'Failed to load delivery schedule');
+    }
+  };
+
+  const submitSchedule = async (event) => {
+    event.preventDefault();
+    try {
+      setScheduleSaving(true);
+      setError(null);
+      const payload = {
+        ...scheduleForm,
+        end_date: scheduleForm.adjustment_type === 'extra' ? scheduleForm.start_date : scheduleForm.end_date,
+        cow_quantity: Number(scheduleForm.cow_quantity || 0),
+        buffalo_quantity: Number(scheduleForm.buffalo_quantity || 0)
+      };
+      const response = await customerApi.createDeliveryAdjustment(user.customer_id, payload);
+      setScheduleMessage(response.message || 'Delivery change scheduled.');
+      setScheduleForm({ adjustment_type: 'vacation', start_date: today, end_date: today, shift: 'all', cow_quantity: '', buffalo_quantity: '', note: '' });
+      await fetchAdjustments();
+    } catch (err) {
+      setError(err.message || 'Failed to schedule delivery change');
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const cancelSchedule = async (adjustmentId) => {
+    try {
+      setScheduleSaving(true);
+      await customerApi.cancelDeliveryAdjustment(user.customer_id, adjustmentId);
+      setScheduleMessage('Schedule entry cancelled.');
+      await fetchAdjustments();
+    } catch (err) {
+      setError(err.message || 'Failed to cancel schedule entry');
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!user?.customer_id) return;
+
+    try {
+      setPdfLoading(true);
+      setError(null);
+      const blob = await customerApi.exportRecordsPdf(user.customer_id, getFilterParams());
+      downloadBlob(blob, pdfFileName(user.full_name, 'Delivery_Statement'));
+    } catch (err) {
+      setError(err.message || 'Failed to export PDF statement');
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (!user?.customer_id) return;
+
+    try {
+      setCsvLoading(true);
+      setError(null);
+      const blob = await customerApi.exportRecordsCsv(user.customer_id, getFilterParams());
+      downloadBlob(blob, monthFilter ? `delivery-statement-${monthFilter}.csv` : 'delivery-statement.csv');
+    } catch (err) {
+      setError(err.message || 'Failed to export CSV statement');
+    } finally {
+      setCsvLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchRecords();
+    fetchAdjustments();
   }, [user?.customer_id, currentPage, monthFilter]);
+
+  useEffect(() => {
+    if (!scheduleMessage) return undefined;
+    const timer = window.setTimeout(() => setScheduleMessage(''), 6000);
+    return () => window.clearTimeout(timer);
+  }, [scheduleMessage]);
 
   useEffect(() => {
     if (!user?.customer_id) return undefined;
@@ -82,6 +193,7 @@ function RecordsPage() {
   const totalQuantity = Number(summary.total_quantity || 0);
   const totalAmount = Number(summary.total_amount || 0);
   const currentMonthTotal = Number(summary.current_month_quantity || 0);
+  const currentMonthAmount = Number(summary.current_month_amount || 0);
 
   if (loading) {
     return (
@@ -94,7 +206,7 @@ function RecordsPage() {
     );
   }
 
-  if (error) {
+  if (error && !records.length) {
     return (
       <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-center">
         <p className="text-red-800 font-medium mb-2">Failed to load records</p>
@@ -105,20 +217,84 @@ function RecordsPage() {
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-600">
+          {error}
+        </div>
+      )}
+      {scheduleMessage && <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-green-700">{scheduleMessage}</div>}
+
+      <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="flex items-center gap-2 mb-5">
+          <CalendarDays size={20} className="text-blue-600" />
+          <h2 className="text-lg font-bold text-gray-900">Vacation & Extra Milk</h2>
+        </div>
+        <form onSubmit={submitSchedule} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Request type</label>
+              <select value={scheduleForm.adjustment_type} onChange={(e) => setScheduleForm((prev) => ({ ...prev, adjustment_type: e.target.value }))} className="input-field">
+                <option value="vacation">Pause delivery</option>
+                <option value="extra">Extra milk for one day</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Shift</label>
+              <select value={scheduleForm.shift} onChange={(e) => setScheduleForm((prev) => ({ ...prev, shift: e.target.value }))} className="input-field">
+                <option value="all">Both shifts</option>
+                <option value="morning">Morning</option>
+                <option value="evening">Evening</option>
+              </select>
+            </div>
+            <FormInput label={scheduleForm.adjustment_type === 'extra' ? 'Delivery Date' : 'Start Date'} type="date" min={today} value={scheduleForm.start_date} onChange={(e) => setScheduleForm((prev) => ({ ...prev, start_date: e.target.value }))} required />
+            {scheduleForm.adjustment_type === 'vacation' && <FormInput label="End Date" type="date" min={scheduleForm.start_date || today} value={scheduleForm.end_date} onChange={(e) => setScheduleForm((prev) => ({ ...prev, end_date: e.target.value }))} required />}
+            {scheduleForm.adjustment_type === 'extra' && (
+              <>
+                <FormInput label="Extra Cow Milk (L)" type="number" min="0" step="0.25" value={scheduleForm.cow_quantity} onChange={(e) => setScheduleForm((prev) => ({ ...prev, cow_quantity: e.target.value }))} placeholder="0" />
+                <FormInput label="Extra Buffalo Milk (L)" type="number" min="0" step="0.25" value={scheduleForm.buffalo_quantity} onChange={(e) => setScheduleForm((prev) => ({ ...prev, buffalo_quantity: e.target.value }))} placeholder="0" />
+              </>
+            )}
+          </div>
+          <FormInput label="Note (optional)" value={scheduleForm.note} onChange={(e) => setScheduleForm((prev) => ({ ...prev, note: e.target.value }))} placeholder="Message for your milkman" maxLength={255} />
+          <button type="submit" disabled={scheduleSaving} className="btn-primary inline-flex items-center gap-2 disabled:opacity-50">
+            <Plus size={16} /> {scheduleSaving ? 'Saving...' : 'Add to Schedule'}
+          </button>
+        </form>
+
+        <div className="mt-6 border-t border-gray-200 pt-4 space-y-2">
+          {adjustments.length === 0 ? <p className="text-sm text-gray-500">No scheduled delivery changes.</p> : adjustments.map((item) => (
+            <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-gray-200 rounded-lg p-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded px-2 py-0.5 text-xs font-medium ${item.adjustment_type === 'vacation' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>{item.adjustment_type === 'vacation' ? 'Vacation' : 'Extra milk'}</span>
+                  <span className="text-sm font-medium text-gray-900">{item.start_date}{item.end_date !== item.start_date ? ` to ${item.end_date}` : ''}</span>
+                  <span className="text-xs capitalize text-gray-500">{item.shift}</span>
+                </div>
+                {item.adjustment_type === 'extra' && <p className="mt-1 text-sm text-gray-600">Cow +{Number(item.cow_quantity).toFixed(2)}L, Buffalo +{Number(item.buffalo_quantity).toFixed(2)}L</p>}
+                {item.note && <p className="mt-1 text-sm text-gray-500">{item.note}</p>}
+              </div>
+              {item.status === 'active' ? <button type="button" onClick={() => cancelSchedule(item.id)} disabled={scheduleSaving} className="inline-flex items-center gap-1 text-sm font-medium text-red-600 hover:text-red-700"><X size={15} /> Cancel</button> : <span className="text-xs font-medium text-gray-400">Cancelled</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="bg-white rounded-lg border border-gray-200 p-6">
         <h2 className="text-2xl font-bold text-gray-900 mb-6">Delivery History</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-sm text-gray-600 mb-1">Current Month</p>
-            <p className="text-2xl font-bold text-blue-600">{currentMonthTotal}L</p>
+            <p className="text-sm text-gray-600 mb-1">Current month (IST)</p>
+            <p className="text-2xl font-bold text-blue-600">{currentMonthTotal.toFixed(2)}L</p>
+            <p className="text-sm font-semibold text-blue-800 mt-1">Rs {currentMonthAmount.toLocaleString()}</p>
+            <p className="text-xs text-gray-500 mt-1">Matches dashboard “This month”</p>
           </div>
           <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <p className="text-sm text-gray-600 mb-1">Total Quantity</p>
-            <p className="text-2xl font-bold text-green-600">{totalQuantity.toFixed(1)}L</p>
+            <p className="text-sm text-gray-600 mb-1">Total quantity {monthFilter ? '(filtered)' : '(all time)'}</p>
+            <p className="text-2xl font-bold text-green-600">{totalQuantity.toFixed(2)}L</p>
           </div>
           <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-            <p className="text-sm text-gray-600 mb-1">Total Amount</p>
+            <p className="text-sm text-gray-600 mb-1">Total amount {monthFilter ? '(filtered)' : '(all time)'}</p>
             <p className="text-2xl font-bold text-purple-600">Rs {totalAmount.toLocaleString()}</p>
           </div>
         </div>
@@ -127,7 +303,10 @@ function RecordsPage() {
           label="Filter by Month"
           type="month"
           value={monthFilter}
-          onChange={(e) => setMonthFilter(e.target.value)}
+          onChange={(e) => {
+            setMonthFilter(e.target.value);
+            setCurrentPage(1);
+          }}
         />
       </div>
 
@@ -156,6 +335,13 @@ function RecordsPage() {
                         {parseFloat(record.quantity_liters).toFixed(1)}L
                       </span>
                       <span className="ml-2 text-xs text-gray-500 capitalize">({record.milk_type})</span>
+                      {(record.fat_percentage != null || record.snf != null) && (
+                        <span className="ml-2 text-xs text-gray-500">
+                          {record.fat_percentage != null ? `FAT ${Number(record.fat_percentage).toFixed(1)}%` : ''}
+                          {record.fat_percentage != null && record.snf != null ? ' / ' : ''}
+                          {record.snf != null ? `SNF ${Number(record.snf).toFixed(1)}` : ''}
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-sm text-gray-600">
@@ -220,15 +406,25 @@ function RecordsPage() {
       <div className="bg-white rounded-lg border border-gray-200 p-6 text-center">
         <h3 className="text-lg font-bold text-gray-900 mb-2">Download Statement</h3>
         <p className="text-gray-600 mb-4">
-          Statement exports are not connected on this page yet. Please request a report from your milkman if needed.
+          Download your current delivery statement in PDF or CSV format. The export respects the selected month filter.
         </p>
 
-        <div className="flex gap-3 justify-center">
-          <button disabled className="px-4 py-2 bg-gray-100 text-gray-500 rounded-lg font-medium cursor-not-allowed">
-            PDF Export Unavailable
+        <div className="flex gap-3 justify-center flex-wrap">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={pdfLoading}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {pdfLoading ? 'Preparing PDF...' : 'Download PDF Statement'}
           </button>
-          <button disabled className="px-4 py-2 border border-gray-200 rounded-lg text-gray-500 font-medium cursor-not-allowed">
-            CSV Export Unavailable
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={csvLoading}
+            className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {csvLoading ? 'Preparing CSV...' : 'Download CSV Statement'}
           </button>
         </div>
       </div>

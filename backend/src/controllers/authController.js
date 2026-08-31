@@ -1,5 +1,15 @@
 const { loginUser, registerMilkman, registerCustomer } = require('../services/authService');
 const { ERROR_MESSAGES, SUCCESS_MESSAGES } = require('../config/constants');
+const { requestRegistrationOtp, consumeRegistrationOtp } = require('../services/registrationOtpService');
+
+const requestOtp = async (req, res) => {
+  try {
+    const data = await requestRegistrationOtp(req.validatedData);
+    res.status(200).json({ success: true, message: 'Verification codes sent.', data });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ success: false, message: error.message || ERROR_MESSAGES.INTERNAL_SERVER_ERROR });
+  }
+};
 
 /**
  * Login Controller
@@ -35,7 +45,7 @@ const login = async (req, res) => {
  */
 const registerAsMilkman = async (req, res) => {
   try {
-    const { full_name, mobile_number, email, password, business_name } = req.body;
+    const { full_name, mobile_number, email, password, business_name, challenge_id, email_otp, whatsapp_otp } = req.validatedData;
 
     // Validate required fields
     if (!full_name || !mobile_number || !email || !password || !business_name) {
@@ -45,7 +55,8 @@ const registerAsMilkman = async (req, res) => {
       });
     }
 
-    const result = await registerMilkman(full_name, mobile_number, email, password, business_name);
+    const verification = await consumeRegistrationOtp({ challengeId: challenge_id, email, mobileNumber: mobile_number, emailOtp: email_otp, whatsappOtp: whatsapp_otp });
+    const result = await registerMilkman(full_name, mobile_number, email, password, business_name, verification);
 
     res.status(201).json({
       success: true,
@@ -65,7 +76,7 @@ const registerAsMilkman = async (req, res) => {
  */
 const registerAsCustomer = async (req, res) => {
   try {
-    const { full_name, mobile_number, email, password, milkman_code, start_date } = req.body;
+    const { full_name, mobile_number, email, password, milkman_code, start_date, preferred_language, challenge_id, email_otp, whatsapp_otp } = req.validatedData;
 
     // Validate required fields
     if (!full_name || !mobile_number || !email || !password || !milkman_code) {
@@ -75,7 +86,8 @@ const registerAsCustomer = async (req, res) => {
       });
     }
 
-    const result = await registerCustomer(full_name, mobile_number, email, password, milkman_code, start_date);
+    const verification = await consumeRegistrationOtp({ challengeId: challenge_id, email, mobileNumber: mobile_number, emailOtp: email_otp, whatsappOtp: whatsapp_otp });
+    const result = await registerCustomer(full_name, mobile_number, email, password, milkman_code, start_date, preferred_language, verification);
 
     res.status(201).json({
       success: true,
@@ -137,5 +149,6 @@ module.exports = {
   registerAsMilkman,
   registerAsCustomer,
   logout,
-  verifyToken
+  verifyToken,
+  requestOtp
 };

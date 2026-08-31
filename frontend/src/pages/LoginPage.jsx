@@ -68,11 +68,7 @@ export function LoginPage() {
 
       const { user, token } = response.data.data;
 
-      if (formData.rememberMe) {
-        localStorage.setItem('rememberMe', 'true');
-      }
-
-      dispatch(loginSuccess({ user, token }));
+      dispatch(loginSuccess({ user, token, rememberMe: formData.rememberMe }));
       
       // Redirect based on role
       const dashboardRoutes = {
@@ -165,14 +161,6 @@ export function LoginPage() {
           </div>
         </div>
 
-        {/* Demo Info */}
-        <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-          <p className="text-xs font-medium text-blue-900 mb-2">📋 Demo Credentials:</p>
-          <div className="space-y-1 text-xs text-blue-800 font-mono">
-            <p><strong>Milkman:</strong> rajesh@example.com / SecurePass123</p>
-            <p><strong>Customer:</strong> amit@example.com / CustomerPass123</p>
-          </div>
-        </div>
       </div>
     </div>
   );

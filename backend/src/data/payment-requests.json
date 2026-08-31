@@ -1,0 +1,18 @@
+{
+  "last_id": 1,
+  "requests": [
+    {
+      "id": 1,
+      "customer_id": 6,
+      "milkman_id": 3,
+      "amount": 10000,
+      "payment_method": "cash",
+      "status": "approved",
+      "customer_note": "i have paid the amount 10k, remainng will be added with the next month amount",
+      "milkman_note": "yes i have recieved",
+      "reviewed_by": 3,
+      "created_at": "2026-04-11T20:13:24.117Z",
+      "updated_at": "2026-04-11T20:13:58.921Z"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MailCheck } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, Link, useParams } from 'react-router-dom';
 import { loginSuccess, loginFailure, setLoading } from '../../redux/slices/authSlice';
@@ -28,6 +29,8 @@ export function RegisterPage() {
   });
 
   const [errors, setErrors] = useState({});
+  const [verification, setVerification] = useState({ challengeId: '', emailOtp: '', whatsappOtp: '', whatsappRequired: false });
+  const [otpMessage, setOtpMessage] = useState('');
 
   useEffect(() => {
     if (type === 'milkman' || type === 'customer') {
@@ -41,8 +44,40 @@ export function RegisterPage() {
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
+    if ((name === 'email' || name === 'phoneNumber') && verification.challengeId) {
+      setVerification({ challengeId: '', emailOtp: '', whatsappOtp: '', whatsappRequired: false });
+      setOtpMessage('');
+    }
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const requestOtp = async () => {
+    const newErrors = validateForm();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+    try {
+      dispatch(setLoading(true));
+      dispatch(loginFailure(null));
+      const response = await api.post('/auth/register/request-otp', {
+        email: formData.email,
+        mobile_number: formData.phoneNumber
+      });
+      setVerification((prev) => ({
+        ...prev,
+        challengeId: response.data.challenge_id,
+        whatsappRequired: response.data.whatsapp_required
+      }));
+      setOtpMessage(response.data.whatsapp_required
+        ? 'Codes sent to your email and WhatsApp. They expire in 10 minutes.'
+        : 'A verification code was sent to your email. It expires in 10 minutes.');
+    } catch (err) {
+      dispatch(loginFailure(err.message || 'Could not send verification code'));
+    } finally {
+      dispatch(setLoading(false));
     }
   };
 
@@ -101,6 +136,14 @@ export function RegisterPage() {
       setErrors(newErrors);
       return;
     }
+    if (!verification.challengeId) {
+      await requestOtp();
+      return;
+    }
+    if (!/^\d{6}$/.test(verification.emailOtp) || (verification.whatsappRequired && !/^\d{6}$/.test(verification.whatsappOtp))) {
+      setErrors((prev) => ({ ...prev, otp: 'Enter each 6-digit verification code.' }));
+      return;
+    }
 
     try {
       dispatch(setLoading(true));
@@ -111,6 +154,9 @@ export function RegisterPage() {
       if (formData.role === 'milkman') {
         endpoint = '/auth/register/milkman';
         payload = {
+          challenge_id: verification.challengeId,
+          email_otp: verification.emailOtp,
+          whatsapp_otp: verification.whatsappOtp,
           full_name: formData.name,
           mobile_number: formData.phoneNumber,
           email: formData.email,
@@ -120,12 +166,16 @@ export function RegisterPage() {
       } else if (formData.role === 'customer') {
         endpoint = '/auth/register/customer';
         payload = {
+          challenge_id: verification.challengeId,
+          email_otp: verification.emailOtp,
+          whatsapp_otp: verification.whatsappOtp,
           full_name: formData.name,
           mobile_number: formData.phoneNumber,
           email: formData.email,
           password: formData.password,
           milkman_code: formData.milkmanCode,
           start_date: new Date().toISOString().split('T')[0],
+          preferred_language: localStorage.getItem('gauamrut_language') || 'en',
         };
       }
 
@@ -293,8 +343,43 @@ export function RegisterPage() {
               <p className="text-sm text-red-600">⚠ {errors.acceptTerms}</p>
             )}
 
+            {verification.challengeId && (
+              <div className="border-t border-gray-200 pt-4 space-y-3">
+                <div className="flex gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-3">
+                  <MailCheck size={18} className="flex-shrink-0 mt-0.5" />
+                  <span>{otpMessage}</span>
+                </div>
+                <FormInput
+                  label="Email Verification Code"
+                  name="emailOtp"
+                  type="text"
+                  inputMode="numeric"
+                  value={verification.emailOtp}
+                  onChange={(e) => setVerification((prev) => ({ ...prev, emailOtp: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                  placeholder="6-digit code"
+                  required
+                />
+                {verification.whatsappRequired && (
+                  <FormInput
+                    label="WhatsApp Verification Code"
+                    name="whatsappOtp"
+                    type="text"
+                    inputMode="numeric"
+                    value={verification.whatsappOtp}
+                    onChange={(e) => setVerification((prev) => ({ ...prev, whatsappOtp: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                    placeholder="6-digit code"
+                    required
+                  />
+                )}
+                {errors.otp && <p className="text-sm text-red-600">{errors.otp}</p>}
+                <button type="button" onClick={requestOtp} disabled={loading} className="text-sm font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50">
+                  Resend verification code
+                </button>
+              </div>
+            )}
+
             <LoadingButton loading={loading} type="submit">
-              Create Account
+              {verification.challengeId ? 'Verify & Create Account' : 'Send Verification Code'}
             </LoadingButton>
           </form>
 

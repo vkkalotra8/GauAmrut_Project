@@ -7,6 +7,13 @@ const Product = require('./Product');
 const ProductOrder = require('./ProductOrder');
 const Dispute = require('./Dispute');
 const Notification = require('./Notification');
+const RegistrationOtp = require('./RegistrationOtp');
+const DeliveryAdjustment = require('./DeliveryAdjustment');
+const MonthlyBill = require('./MonthlyBill');
+const IdempotencyKey = require('./IdempotencyKey');
+const WhatsAppOutbox = require('./WhatsAppOutbox');
+const PaymentRequest = require('./PaymentRequest');
+const AdminSetting = require('./AdminSetting');
 
 // Define Associations
 
@@ -66,6 +73,21 @@ Dispute.belongsTo(MilkRecord, { foreignKey: 'milk_record_id', allowNull: true })
 User.hasMany(Notification, { foreignKey: 'recipient_user_id' });
 Notification.belongsTo(User, { foreignKey: 'recipient_user_id' });
 
+Customer.hasMany(DeliveryAdjustment, { foreignKey: 'customer_id' });
+DeliveryAdjustment.belongsTo(Customer, { foreignKey: 'customer_id' });
+Milkman.hasMany(DeliveryAdjustment, { foreignKey: 'milkman_id' });
+DeliveryAdjustment.belongsTo(Milkman, { foreignKey: 'milkman_id' });
+
+Customer.hasMany(MonthlyBill, { foreignKey: 'customer_id' });
+MonthlyBill.belongsTo(Customer, { foreignKey: 'customer_id' });
+Milkman.hasMany(MonthlyBill, { foreignKey: 'milkman_id' });
+MonthlyBill.belongsTo(Milkman, { foreignKey: 'milkman_id' });
+
+Customer.hasMany(PaymentRequest, { foreignKey: 'customer_id' });
+PaymentRequest.belongsTo(Customer, { foreignKey: 'customer_id' });
+Milkman.hasMany(PaymentRequest, { foreignKey: 'milkman_id' });
+PaymentRequest.belongsTo(Milkman, { foreignKey: 'milkman_id' });
+
 module.exports = {
   User,
   Milkman,
@@ -75,5 +97,12 @@ module.exports = {
   Product,
   ProductOrder,
   Dispute,
-  Notification
+  Notification,
+  RegistrationOtp,
+  DeliveryAdjustment,
+  MonthlyBill,
+  IdempotencyKey,
+  WhatsAppOutbox,
+  PaymentRequest,
+  AdminSetting
 };

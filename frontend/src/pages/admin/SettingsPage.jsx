@@ -1,80 +1,179 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { adminApi } from '../../services/api';
+
+const tabs = [
+  { id: 'general', label: 'General', icon: 'General' },
+  { id: 'email', label: 'Email', icon: 'Email' },
+  { id: 'payment', label: 'Payment', icon: 'Payment' },
+  { id: 'notifications', label: 'Notifications', icon: 'Alerts' },
+  { id: 'security', label: 'Security', icon: 'Security' },
+  { id: 'backup', label: 'Backup', icon: 'Backup' }
+];
+
+const defaultSettings = {
+  general: {
+    platformName: 'GauAmrut',
+    supportEmail: 'gauamrut.official@gmail.com',
+    supportPhone: '+91 98765 43210',
+    address: 'Gau Seva Bhavan, MG Road, Mumbai - 400001'
+  },
+  email: {
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: '587',
+    smtpUser: 'gauamrut.official@gmail.com',
+    smtpSecure: 'tls'
+  },
+  payment: {
+    upiEnabled: true,
+    cardEnabled: false,
+    bankEnabled: true,
+    razorpayKeyId: '',
+    razorpaySecret: '',
+    razorpaySecretConfigured: false
+  },
+  notifications: {
+    emailNotifications: true,
+    pushNotifications: true,
+    reminderTime: '08:00'
+  },
+  security: {
+    sessionTimeout: '30',
+    maxLoginAttempts: '5',
+    passwordMinLength: '8'
+  },
+  backup: {
+    autoBackup: true,
+    backupTime: '02:00',
+    backupRetention: '30',
+    lastBackup: 'Never',
+    lastBackupAt: '',
+    lastBackupFile: '',
+    lastBackupSizeBytes: 0,
+    lastBackupChecksum: '',
+    lastBackupVerified: false,
+    lastBackupOffsiteVerified: false
+  }
+};
 
 function SettingsPage() {
   const [activeTab, setActiveTab] = useState('general');
-  const [notice, setNotice] = useState('');
-  const [settings, setSettings] = useState({
-    general: {
-      platformName: 'GauAmrut',
-      supportEmail: 'gauamrut.official@gmail.com',
-      supportPhone: '+91 98765 43210',
-      address: 'Gau Seva Bhavan, MG Road, Mumbai - 400001'
-    },
-    email: {
-      smtpHost: 'smtp.gmail.com',
-      smtpPort: '587',
-      smtpUser: 'gauamrut.official@gmail.com',
-      smtpSecure: 'tls'
-    },
-    payment: {
-      upiEnabled: true,
-      cardEnabled: true,
-      bankEnabled: true,
-      razorpayKey: 'rzp_test_xxxxxxxx',
-      razorpaySecret: '************'
-    },
-    notifications: {
-      emailNotifications: true,
-      smsNotifications: false,
-      pushNotifications: true,
-      reminderTime: '08:00'
-    },
-    security: {
-      sessionTimeout: '30',
-      maxLoginAttempts: '5',
-      passwordMinLength: '8',
-      twoFactorAuth: false
-    },
-    backup: {
-      autoBackup: true,
-      backupTime: '02:00',
-      backupRetention: '30',
-      lastBackup: '2024-01-15 02:00 AM'
+  const [notice, setNotice] = useState({ type: '', message: '' });
+  const [settings, setSettings] = useState(defaultSettings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [backupRunning, setBackupRunning] = useState(false);
+
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        setLoading(true);
+        setNotice({ type: '', message: '' });
+        const response = await adminApi.getSettings();
+        setSettings(response.data || defaultSettings);
+      } catch (error) {
+        setNotice({
+          type: 'error',
+          message: error.message || 'Failed to load admin settings.'
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadSettings();
+  }, []);
+
+  const handleFieldChange = (section, field, value) => {
+    setSettings((current) => ({
+      ...current,
+      [section]: {
+        ...current[section],
+        [field]: value
+      }
+    }));
+  };
+
+  const handleSave = async (section) => {
+    try {
+      setSaving(true);
+      setNotice({ type: '', message: '' });
+      const response = await adminApi.saveSettingsSection(section, settings[section]);
+      setSettings(response.data || settings);
+      setNotice({
+        type: 'success',
+        message: response.message || `${section} settings saved successfully.`
+      });
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: error.message || 'Failed to save settings.'
+      });
+    } finally {
+      setSaving(false);
     }
-  });
-
-  const tabs = [
-    { id: 'general', label: 'General', icon: 'General' },
-    { id: 'email', label: 'Email', icon: 'Email' },
-    { id: 'payment', label: 'Payment', icon: 'Payment' },
-    { id: 'notifications', label: 'Notifications', icon: 'Alerts' },
-    { id: 'security', label: 'Security', icon: 'Security' },
-    { id: 'backup', label: 'Backup', icon: 'Backup' }
-  ];
-
-  const handleSave = (section) => {
-    setNotice(
-      `${section.charAt(0).toUpperCase() + section.slice(1)} settings are preview-only. No admin settings API is connected yet.`
-    );
   };
 
-  const handleReset = (section) => {
-    setNotice(
-      `${section.charAt(0).toUpperCase() + section.slice(1)} settings cannot be reset from this screen yet because admin settings are not persisted by the backend.`
-    );
+  const handleReset = async (section) => {
+    try {
+      setSaving(true);
+      setNotice({ type: '', message: '' });
+      const response = await adminApi.resetSettingsSection(section);
+      setSettings(response.data || settings);
+      setNotice({
+        type: 'success',
+        message: response.message || `${section} settings reset successfully.`
+      });
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: error.message || 'Failed to reset settings.'
+      });
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleRunBackup = async () => {
+    try {
+      setBackupRunning(true);
+      setNotice({ type: '', message: '' });
+      const response = await adminApi.runBackup();
+      setSettings(response.data || settings);
+      setNotice({
+        type: 'success',
+        message: response.message || 'Database backup created successfully.'
+      });
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: error.message || 'Failed to update backup status.'
+      });
+    } finally {
+      setBackupRunning(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="text-gray-600">Loading admin settings...</div>;
+  }
 
   return (
     <div className="space-y-6">
       <div className="bg-white border border-gray-200 rounded-lg p-6">
         <h2 className="text-2xl font-bold text-gray-900">Platform Settings</h2>
         <p className="text-gray-600 mt-2">Configure your platform settings and preferences</p>
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          This screen is currently a configuration preview. Changes update only the local form state until a real admin settings API is implemented.
+        <div className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          Changes made here are now saved to the admin settings store and will stay available across sessions.
         </div>
-        {notice && (
-          <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-            {notice}
+        {notice.message && (
+          <div
+            className={`mt-3 rounded-lg px-4 py-3 text-sm ${
+              notice.type === 'error'
+                ? 'border border-red-200 bg-red-50 text-red-800'
+                : 'border border-blue-200 bg-blue-50 text-blue-800'
+            }`}
+          >
+            {notice.message}
           </div>
         )}
       </div>
@@ -105,7 +204,7 @@ function SettingsPage() {
                 <input
                   type="text"
                   value={settings.general.platformName}
-                  onChange={(e) => setSettings({ ...settings, general: { ...settings.general, platformName: e.target.value } })}
+                  onChange={(e) => handleFieldChange('general', 'platformName', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -114,7 +213,7 @@ function SettingsPage() {
                 <input
                   type="email"
                   value={settings.general.supportEmail}
-                  onChange={(e) => setSettings({ ...settings, general: { ...settings.general, supportEmail: e.target.value } })}
+                  onChange={(e) => handleFieldChange('general', 'supportEmail', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -123,7 +222,7 @@ function SettingsPage() {
                 <input
                   type="tel"
                   value={settings.general.supportPhone}
-                  onChange={(e) => setSettings({ ...settings, general: { ...settings.general, supportPhone: e.target.value } })}
+                  onChange={(e) => handleFieldChange('general', 'supportPhone', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -131,7 +230,7 @@ function SettingsPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Address</label>
                 <textarea
                   value={settings.general.address}
-                  onChange={(e) => setSettings({ ...settings, general: { ...settings.general, address: e.target.value } })}
+                  onChange={(e) => handleFieldChange('general', 'address', e.target.value)}
                   rows="3"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
@@ -146,7 +245,7 @@ function SettingsPage() {
                 <input
                   type="text"
                   value={settings.email.smtpHost}
-                  onChange={(e) => setSettings({ ...settings, email: { ...settings.email, smtpHost: e.target.value } })}
+                  onChange={(e) => handleFieldChange('email', 'smtpHost', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -156,7 +255,7 @@ function SettingsPage() {
                   <input
                     type="text"
                     value={settings.email.smtpPort}
-                    onChange={(e) => setSettings({ ...settings, email: { ...settings.email, smtpPort: e.target.value } })}
+                    onChange={(e) => handleFieldChange('email', 'smtpPort', e.target.value)}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                 </div>
@@ -164,7 +263,7 @@ function SettingsPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">Security</label>
                   <select
                     value={settings.email.smtpSecure}
-                    onChange={(e) => setSettings({ ...settings, email: { ...settings.email, smtpSecure: e.target.value } })}
+                    onChange={(e) => handleFieldChange('email', 'smtpSecure', e.target.value)}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                   >
                     <option value="tls">TLS</option>
@@ -178,7 +277,7 @@ function SettingsPage() {
                 <input
                   type="email"
                   value={settings.email.smtpUser}
-                  onChange={(e) => setSettings({ ...settings, email: { ...settings.email, smtpUser: e.target.value } })}
+                  onChange={(e) => handleFieldChange('email', 'smtpUser', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -196,7 +295,7 @@ function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={settings.payment.upiEnabled}
-                    onChange={(e) => setSettings({ ...settings, payment: { ...settings.payment, upiEnabled: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('payment', 'upiEnabled', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Enable UPI Payments</span>
@@ -205,7 +304,7 @@ function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={settings.payment.cardEnabled}
-                    onChange={(e) => setSettings({ ...settings, payment: { ...settings.payment, cardEnabled: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('payment', 'cardEnabled', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Enable Card Payments</span>
@@ -214,27 +313,30 @@ function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={settings.payment.bankEnabled}
-                    onChange={(e) => setSettings({ ...settings, payment: { ...settings.payment, bankEnabled: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('payment', 'bankEnabled', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Enable Bank Transfer</span>
                 </label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Razorpay Key</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Razorpay Key ID</label>
                 <input
                   type="text"
-                  value={settings.payment.razorpayKey}
-                  onChange={(e) => setSettings({ ...settings, payment: { ...settings.payment, razorpayKey: e.target.value } })}
+                  value={settings.payment.razorpayKeyId || ''}
+                  onChange={(e) => handleFieldChange('payment', 'razorpayKeyId', e.target.value)}
+                  autoComplete="off"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Razorpay Secret</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Razorpay Key Secret</label>
                 <input
                   type="password"
-                  value={settings.payment.razorpaySecret}
-                  onChange={(e) => setSettings({ ...settings, payment: { ...settings.payment, razorpaySecret: e.target.value } })}
+                  value={settings.payment.razorpaySecret || ''}
+                  onChange={(e) => handleFieldChange('payment', 'razorpaySecret', e.target.value)}
+                  placeholder={settings.payment.razorpaySecretConfigured ? 'Configured - enter a new value to replace' : 'Enter gateway secret'}
+                  autoComplete="new-password"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -248,7 +350,7 @@ function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={settings.notifications.emailNotifications}
-                    onChange={(e) => setSettings({ ...settings, notifications: { ...settings.notifications, emailNotifications: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('notifications', 'emailNotifications', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Email Notifications</span>
@@ -256,17 +358,8 @@ function SettingsPage() {
                 <label className="flex items-center">
                   <input
                     type="checkbox"
-                    checked={settings.notifications.smsNotifications}
-                    onChange={(e) => setSettings({ ...settings, notifications: { ...settings.notifications, smsNotifications: e.target.checked } })}
-                    className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
-                  />
-                  <span className="ml-2 text-sm text-gray-700">SMS Notifications</span>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
                     checked={settings.notifications.pushNotifications}
-                    onChange={(e) => setSettings({ ...settings, notifications: { ...settings.notifications, pushNotifications: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('notifications', 'pushNotifications', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Push Notifications</span>
@@ -277,7 +370,7 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={settings.notifications.reminderTime}
-                  onChange={(e) => setSettings({ ...settings, notifications: { ...settings.notifications, reminderTime: e.target.value } })}
+                  onChange={(e) => handleFieldChange('notifications', 'reminderTime', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -291,7 +384,7 @@ function SettingsPage() {
                 <input
                   type="number"
                   value={settings.security.sessionTimeout}
-                  onChange={(e) => setSettings({ ...settings, security: { ...settings.security, sessionTimeout: e.target.value } })}
+                  onChange={(e) => handleFieldChange('security', 'sessionTimeout', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -300,7 +393,7 @@ function SettingsPage() {
                 <input
                   type="number"
                   value={settings.security.maxLoginAttempts}
-                  onChange={(e) => setSettings({ ...settings, security: { ...settings.security, maxLoginAttempts: e.target.value } })}
+                  onChange={(e) => handleFieldChange('security', 'maxLoginAttempts', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -309,20 +402,9 @@ function SettingsPage() {
                 <input
                   type="number"
                   value={settings.security.passwordMinLength}
-                  onChange={(e) => setSettings({ ...settings, security: { ...settings.security, passwordMinLength: e.target.value } })}
+                  onChange={(e) => handleFieldChange('security', 'passwordMinLength', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
-              </div>
-              <div>
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={settings.security.twoFactorAuth}
-                    onChange={(e) => setSettings({ ...settings, security: { ...settings.security, twoFactorAuth: e.target.checked } })}
-                    className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
-                  />
-                  <span className="ml-2 text-sm text-gray-700">Enable Two-Factor Authentication</span>
-                </label>
               </div>
             </div>
           )}
@@ -334,7 +416,7 @@ function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={settings.backup.autoBackup}
-                    onChange={(e) => setSettings({ ...settings, backup: { ...settings.backup, autoBackup: e.target.checked } })}
+                    onChange={(e) => handleFieldChange('backup', 'autoBackup', e.target.checked)}
                     className="w-4 h-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                   />
                   <span className="ml-2 text-sm text-gray-700">Enable Automatic Backups</span>
@@ -345,7 +427,7 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={settings.backup.backupTime}
-                  onChange={(e) => setSettings({ ...settings, backup: { ...settings.backup, backupTime: e.target.value } })}
+                  onChange={(e) => handleFieldChange('backup', 'backupTime', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
@@ -354,20 +436,30 @@ function SettingsPage() {
                 <input
                   type="number"
                   value={settings.backup.backupRetention}
-                  onChange={(e) => setSettings({ ...settings, backup: { ...settings.backup, backupRetention: e.target.value } })}
+                  onChange={(e) => handleFieldChange('backup', 'backupRetention', e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
               <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                 <p className="text-sm text-green-800 font-medium">Last Backup</p>
                 <p className="text-sm text-green-600 mt-1">{settings.backup.lastBackup}</p>
+                {settings.backup.lastBackupFile && (
+                  <div className="mt-3 space-y-1 border-t border-green-200 pt-3 text-xs text-green-800">
+                    <p><span className="font-medium">Archive:</span> {settings.backup.lastBackupFile}</p>
+                    <p><span className="font-medium">Size:</span> {(Number(settings.backup.lastBackupSizeBytes || 0) / 1024).toFixed(1)} KB</p>
+                    <p><span className="font-medium">Local verification:</span> {settings.backup.lastBackupVerified ? 'Passed' : 'Not verified'}</p>
+                    <p><span className="font-medium">Off-site copy:</span> {settings.backup.lastBackupOffsiteVerified ? 'Verified' : 'Not verified'}</p>
+                    {settings.backup.lastBackupChecksum && <p className="break-all"><span className="font-medium">SHA-256:</span> {settings.backup.lastBackupChecksum}</p>}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setNotice('Manual backup is not wired to the backend yet. This action is informational only for now.')}
-                className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition"
+                onClick={handleRunBackup}
+                disabled={backupRunning}
+                className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Review Backup Action
+                {backupRunning ? 'Creating and Verifying Backup...' : 'Run Backup Now'}
               </button>
             </div>
           )}
@@ -376,16 +468,18 @@ function SettingsPage() {
             <button
               type="button"
               onClick={() => handleSave(activeTab)}
-              className="flex-1 px-6 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition"
+              disabled={saving}
+              className="flex-1 px-6 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Review Changes
+              {saving ? 'Saving...' : 'Save Changes'}
             </button>
             <button
               type="button"
               onClick={() => handleReset(activeTab)}
-              className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition"
+              disabled={saving}
+              className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Reset Guidance
+              Reset Section
             </button>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { notificationsApi } from '../../services/api';
 import { markAllNotificationsRead, markNotificationRead } from '../../redux/slices/uiSlice';
 
 export function NotificationBell() {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [open, setOpen] = useState(false);
   const notifications = useSelector((state) => state.ui.notifications);
@@ -34,7 +36,7 @@ export function NotificationBell() {
     <div className="relative">
       <button
         className="p-2 hover:bg-gray-100 rounded-lg transition relative"
-        aria-label="Notifications"
+        aria-label={t('header.notifications')}
         onClick={() => setOpen(!open)}
       >
         <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -50,19 +52,19 @@ export function NotificationBell() {
       {open && (
         <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-gray-200 z-50">
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-            <p className="text-sm font-semibold text-gray-900">Notifications</p>
+            <p className="text-sm font-semibold text-gray-900">{t('header.notifications')}</p>
             <button
               onClick={handleMarkAllRead}
               className="text-xs text-blue-600 hover:text-blue-700"
             >
-              Mark all read
+              {t('header.markAllRead')}
             </button>
           </div>
 
           <div className="max-h-80 overflow-auto">
             {notifications.length === 0 && (
               <div className="px-4 py-6 text-sm text-gray-500 text-center">
-                No notifications yet.
+                {t('header.noNotifications')}
               </div>
             )}
 

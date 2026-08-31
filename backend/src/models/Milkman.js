@@ -30,6 +30,10 @@ const Milkman = sequelize.define('Milkman', {
     type: DataTypes.STRING(150),
     allowNull: false
   },
+  upi_id: {
+    type: DataTypes.STRING(100),
+    allowNull: true
+  },
   milkman_code: {
     type: DataTypes.STRING(10),
     unique: true,

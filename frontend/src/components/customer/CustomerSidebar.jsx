@@ -12,18 +12,20 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 function CustomerSidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse, userName }) {
+  const { t } = useTranslation();
   const location = useLocation();
 
   const navItems = [
-    { label: 'Dashboard', icon: LayoutDashboard, path: '/customer-dashboard', exact: true },
-    { label: 'Delivery History', icon: History, path: '/customer-dashboard/records' },
-    { label: 'Payments', icon: Wallet, path: '/customer-dashboard/payments' },
-    { label: 'Products', icon: Package, path: '/customer-dashboard/products' },
-    { label: 'My Orders', icon: ShoppingBag, path: '/customer-dashboard/orders' },
-    { label: 'Disputes', icon: AlertTriangle, path: '/customer-dashboard/disputes' },
-    { label: 'Profile', icon: User, path: '/customer-dashboard/profile' }
+    { label: t('common.dashboard'), icon: LayoutDashboard, path: '/customer-dashboard', exact: true },
+    { label: t('nav.deliveryHistory'), icon: History, path: '/customer-dashboard/records' },
+    { label: t('common.payments'), icon: Wallet, path: '/customer-dashboard/payments' },
+    { label: t('common.products'), icon: Package, path: '/customer-dashboard/products' },
+    { label: t('nav.myOrders'), icon: ShoppingBag, path: '/customer-dashboard/orders' },
+    { label: t('common.disputes'), icon: AlertTriangle, path: '/customer-dashboard/disputes' },
+    { label: t('common.profile'), icon: User, path: '/customer-dashboard/profile' }
   ];
 
   const isActive = (path, exact = false) => (exact ? location.pathname === path : location.pathname.startsWith(path));
@@ -38,14 +40,14 @@ function CustomerSidebar({ isOpen, onClose, isCollapsed = false, onToggleCollaps
         {!isCollapsed && (
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">GauAmrut</p>
-            <h1 className="mt-2 text-xl font-semibold text-white">Customer Portal</h1>
+            <h1 className="mt-2 text-xl font-semibold text-white">{t('nav.customerPortal')}</h1>
           </div>
         )}
 
         <div className="flex items-center gap-2">
           <button
             onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden"
+            className="touch-target inline-flex items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden"
             aria-label="Close sidebar"
           >
             <X size={18} />
@@ -69,7 +71,7 @@ function CustomerSidebar({ isOpen, onClose, isCollapsed = false, onToggleCollaps
             {!isCollapsed && (
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-white">{userName || 'Customer'}</p>
-                <p className="mt-1 text-xs text-slate-400">Personal workspace</p>
+                <p className="mt-1 text-xs text-slate-400">{t('nav.personalWorkspace')}</p>
               </div>
             )}
           </div>

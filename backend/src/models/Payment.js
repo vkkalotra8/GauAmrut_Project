@@ -25,7 +25,7 @@ const Payment = sequelize.define('Payment', {
     }
   },
   payment_month: {
-    type: DataTypes.DATE,
+    type: DataTypes.DATEONLY,
     allowNull: false
   },
   total_amount: {
@@ -43,6 +43,19 @@ const Payment = sequelize.define('Payment', {
   payment_method: {
     type: DataTypes.ENUM('cash', 'online', 'other')
   },
+  payment_source: {
+    type: DataTypes.ENUM('cash', 'upi_qr', 'razorpay', 'bank_transfer'),
+    allowNull: true
+  },
+  upi_reference_id: {
+    type: DataTypes.STRING(100),
+    allowNull: true
+  },
+  receipt_number: {
+    type: DataTypes.STRING(50),
+    allowNull: true,
+    unique: true
+  },
   payment_date: {
     type: DataTypes.DATE
   },
@@ -56,14 +69,26 @@ const Payment = sequelize.define('Payment', {
   updated_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'payments',
   timestamps: false,
+  defaultScope: {
+    where: { deleted_at: null }
+  },
+  scopes: {
+    withDeleted: {}
+  },
   indexes: [
     { fields: ['milkman_id'] },
     { fields: ['customer_id'] },
-    { fields: ['payment_status'] }
+    { fields: ['payment_status'] },
+    { unique: true, fields: ['receipt_number'] },
+    { fields: ['deleted_at'] }
   ]
 });
 

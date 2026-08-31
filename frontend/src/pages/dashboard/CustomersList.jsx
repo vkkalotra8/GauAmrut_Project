@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import FormInput from '../../components/auth/FormInput';
 import CustomerModal from '../../components/dashboard/CustomerModal';
 import { useAuth } from '../../hooks/useAuth';
@@ -7,6 +8,7 @@ import { UserPlus, Pencil, UserX, RotateCcw, Trash2 } from 'lucide-react';
 
 function CustomersList() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [customers, setCustomers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -36,6 +38,25 @@ function CustomersList() {
   useEffect(() => {
     loadCustomers();
   }, [user?.milkman_id]);
+
+  /** Open edit modal when linked from Milk Records (missing rates). */
+  useEffect(() => {
+    const raw = searchParams.get('editCustomerId');
+    if (raw == null || fetching) return;
+
+    const idNum = Number.parseInt(raw, 10);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('editCustomerId');
+    setSearchParams(nextParams, { replace: true });
+
+    if (Number.isNaN(idNum)) return;
+
+    const customer = customers.find((c) => c.id === idNum);
+    if (customer && !customer.is_removed) {
+      setSelectedCustomer(customer);
+      setIsModalOpen(true);
+    }
+  }, [fetching, customers, searchParams, setSearchParams]);
 
   const filteredCustomers = useMemo(() => {
     const normalized = searchTerm.trim().toLowerCase();

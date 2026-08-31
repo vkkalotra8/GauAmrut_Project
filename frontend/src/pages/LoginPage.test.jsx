@@ -27,6 +27,7 @@ describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('should render login form', () => {
@@ -36,6 +37,9 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /login/i })).toBeInTheDocument();
+    expect(screen.queryByText(/demo credentials/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/rajesh@example\.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/amit@example\.com/i)).not.toBeInTheDocument();
   });
 
   it('should display validation errors for empty fields', async () => {
@@ -231,7 +235,7 @@ describe('LoginPage', () => {
     expect(emailInput).toBeInvalid();
   });
 
-  it('should store token in localStorage on successful login', async () => {
+  it('should store a default login in sessionStorage', async () => {
     const user = userEvent.setup();
     const mockToken = 'jwt-token-123';
     const mockUser = { id: 1, email: 'test@example.com', role: 'milkman', milkman_id: 1 };
@@ -252,8 +256,20 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /login/i }));
 
     await waitFor(() => {
-      expect(localStorage.getItem('token')).toBe(mockToken);
-      expect(JSON.parse(localStorage.getItem('user'))).toEqual(mockUser);
+      expect(sessionStorage.getItem('token')).toBe(mockToken);
+      expect(JSON.parse(sessionStorage.getItem('user'))).toEqual(mockUser);
+      expect(localStorage.getItem('token')).toBeNull();
     });
+  });
+
+  it('should persist the session when remember me is selected', async () => {
+    const user = userEvent.setup();
+    api.default.post.mockResolvedValue({ data: { data: { user: { id: 1, role: 'admin' }, token: 'remembered-token' } } });
+    renderWithProviders(<LoginPage />);
+    await user.type(screen.getByLabelText(/email/i), 'admin@example.com');
+    await user.type(screen.getByLabelText(/password/i), 'password123');
+    await user.click(screen.getByLabelText(/remember me/i));
+    await user.click(screen.getByRole('button', { name: /login/i }));
+    await waitFor(() => expect(localStorage.getItem('token')).toBe('remembered-token'));
   });
 });

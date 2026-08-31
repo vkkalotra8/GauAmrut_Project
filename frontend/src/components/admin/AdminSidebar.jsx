@@ -10,10 +10,20 @@ import {
   AlertTriangle,
   Settings,
   ClipboardList,
+  ShieldCheck,
+  Milk,
   X,
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+const roleLabels = {
+  super_admin: 'Super Admin',
+  operations: 'Operations',
+  finance: 'Finance',
+  support: 'Support'
+};
 
 function AdminSidebar({
   sidebarOpen = false,
@@ -21,19 +31,22 @@ function AdminSidebar({
   isCollapsed = false,
   onToggleCollapse = () => {}
 }) {
+  const { t } = useTranslation();
   const { user } = useSelector((state) => state.auth);
-  const displayedAdminEmail = user?.role === 'admin' ? 'gauamrut.official@gmail.com' : user?.email;
+  const canAccess = (permission) => !user?.admin_role || user.admin_role === 'super_admin' || user.permissions?.includes(permission);
 
   const menuItems = [
-    { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/admin/users', label: 'Users', icon: Users },
-    { path: '/admin/payments', label: 'Payments', icon: Wallet },
-    { path: '/admin/analytics', label: 'Analytics', icon: LineChart },
-    { path: '/admin/products', label: 'Products', icon: Package },
-    { path: '/admin/disputes', label: 'Disputes', icon: AlertTriangle },
-    { path: '/admin/settings', label: 'Settings', icon: Settings },
-    { path: '/admin/activity-log', label: 'Activity Log', icon: ClipboardList }
-  ];
+    { path: '/admin', label: t('common.dashboard'), icon: LayoutDashboard, permission: 'dashboard.read' },
+    { path: '/admin/users', label: t('common.users'), icon: Users, permission: 'users.read' },
+    { path: '/admin/operations', label: 'Dairy Operations', icon: Milk, permission: 'operations.read' },
+    { path: '/admin/payments', label: t('common.payments'), icon: Wallet, permission: 'payments.read' },
+    { path: '/admin/analytics', label: t('common.analytics'), icon: LineChart, permission: 'analytics.read' },
+    { path: '/admin/products', label: t('common.products'), icon: Package, permission: 'products.read' },
+    { path: '/admin/disputes', label: t('common.disputes'), icon: AlertTriangle, permission: 'disputes.read' },
+    { path: '/admin/settings', label: t('common.settings'), icon: Settings, permission: 'settings.read' },
+    { path: '/admin/activity-log', label: t('nav.activityLog'), icon: ClipboardList, permission: 'audit.read' },
+    { path: '/admin/access-control', label: 'Access Control', icon: ShieldCheck, permission: 'access.manage' }
+  ].filter((item) => canAccess(item.permission));
 
   return (
     <aside
@@ -46,7 +59,7 @@ function AdminSidebar({
           {!isCollapsed && (
             <>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400">GauAmrut</p>
-              <h1 className="mt-2 text-xl font-semibold text-white">Admin Console</h1>
+              <h1 className="mt-2 text-xl font-semibold text-white">{t('nav.adminConsole')}</h1>
             </>
           )}
         </div>
@@ -77,8 +90,8 @@ function AdminSidebar({
             </div>
             {!isCollapsed && (
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-white">Administrator</p>
-                <p className="mt-1 truncate text-xs text-slate-400">Admin workspace</p>
+                <p className="truncate text-sm font-medium text-white">{t('nav.administrator')}</p>
+                <p className="mt-1 truncate text-xs text-slate-400">{user?.admin_role ? roleLabels[user.admin_role] || user.admin_role : t('nav.adminWorkspace')}</p>
               </div>
             )}
           </div>

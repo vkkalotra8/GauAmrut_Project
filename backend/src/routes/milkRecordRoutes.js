@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const {
+  saveBatchRecords,
   addRecord,
   getCustomerRecords,
   getRecordsByDate,
@@ -9,11 +10,17 @@ const {
   updateRecord,
   deleteRecord
 } = require('../controllers/milkRecordController');
-const { authenticate, authorize, enforceMilkmanAccess } = require('../middleware/auth');
+const { authenticate, authorize, enforceMilkmanAccess, enforceMilkmanCustomerAccess } = require('../middleware/auth');
 
 // All routes require authentication and milkman role
 router.use(authenticate, authorize('milkman'));
 router.use('/milkmen/:milkman_id', enforceMilkmanAccess('milkman_id'));
+
+/**
+ * POST /api/records/milkmen/:milkman_id/batch
+ * Add / update daily milk records in batch (atomic transaction)
+ */
+router.post('/milkmen/:milkman_id/batch', saveBatchRecords);
 
 /**
  * POST /api/records/milkmen/:milkman_id
@@ -21,10 +28,6 @@ router.use('/milkmen/:milkman_id', enforceMilkmanAccess('milkman_id'));
  */
 router.post('/milkmen/:milkman_id', addRecord);
 
-/**
- * GET /api/records/milkmen/:milkman_id/today
- * Get today's milk records
- */
 router.get('/milkmen/:milkman_id/today', getTodayRecords);
 
 /**
@@ -39,14 +42,14 @@ router.get('/milkmen/:milkman_id/by-date', getRecordsByDate);
  * Get all records for specific customer
  * Query: ?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD (optional)
  */
-router.get('/milkmen/:milkman_id/customers/:customer_id', getCustomerRecords);
+router.get('/milkmen/:milkman_id/customers/:customer_id', enforceMilkmanCustomerAccess(), getCustomerRecords);
 
 /**
  * GET /api/records/milkmen/:milkman_id/customers/:customer_id/monthly
  * Get monthly summary for customer
  * Query: ?year=2026&month=2 (required)
  */
-router.get('/milkmen/:milkman_id/customers/:customer_id/monthly', getMonthSummary);
+router.get('/milkmen/:milkman_id/customers/:customer_id/monthly', enforceMilkmanCustomerAccess(), getMonthSummary);
 
 /**
  * PUT /api/records/milkmen/:milkman_id/records/:record_id

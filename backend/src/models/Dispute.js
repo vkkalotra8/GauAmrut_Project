@@ -56,6 +56,24 @@ const Dispute = sequelize.define('Dispute', {
   resolution_notes: {
     type: DataTypes.STRING(255)
   },
+  priority: {
+    type: DataTypes.ENUM('low', 'normal', 'high', 'urgent'),
+    allowNull: false,
+    defaultValue: 'normal'
+  },
+  assigned_admin_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  escalated: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  resolved_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
   created_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW

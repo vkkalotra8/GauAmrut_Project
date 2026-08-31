@@ -1,14 +1,159 @@
 const { MilkRecord, Customer, Milkman, Payment } = require('../models');
+const { sequelize } = require('../config/database');
 const { ERROR_MESSAGES, SUCCESS_MESSAGES } = require('../config/constants');
 const { getMonthDateRange } = require('../utils/helpers');
 const { Op, fn, col, where } = require('sequelize');
+const { readThrough, invalidateMilkmanCache } = require('./cacheService');
+
+const normalizeQuality = (value, label, maximum) => {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > maximum) {
+    throw { statusCode: 400, message: `${label} must be between 0 and ${maximum}` };
+  }
+  return Number(parsed.toFixed(2));
+};
+
+/**
+ * Batch Save Milk Records
+ * Atomically create/update/remove records for multiple customers in a shift
+ */
+const saveBatchMilkRecords = async (milkmanId, batchData) => {
+  const { record_date, shift, records } = batchData;
+  if (!record_date || !shift || !Array.isArray(records)) {
+    throw {
+      statusCode: 400,
+      message: 'record_date, shift, and records array are required'
+    };
+  }
+
+  const transaction = await sequelize.transaction();
+  const lockName = `delivery:${milkmanId}:${record_date}:${shift}`.slice(0, 64);
+  try {
+    const [lockRows] = await sequelize.query('SELECT GET_LOCK(:lockName, 10) AS acquired', { replacements: { lockName }, transaction });
+    if (Number(lockRows?.[0]?.acquired) !== 1) throw { statusCode: 409, message: 'This delivery sheet is being saved by another request. Please retry.' };
+    const customerIds = [...new Set(records.map((r) => r.customer_id).filter(Boolean))];
+    const customers = await Customer.findAll({
+      where: {
+        id: customerIds,
+        milkman_id: milkmanId,
+        is_active: true
+      },
+      transaction,
+      order: [['id', 'ASC']],
+      lock: transaction.LOCK.UPDATE
+    });
+    const customerMap = new Map();
+    customers.forEach((c) => customerMap.set(c.id, c));
+
+    const existingRecords = await MilkRecord.findAll({
+      where: {
+        milkman_id: milkmanId,
+        shift,
+        [Op.and]: [where(fn('DATE', col('record_date')), record_date)]
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    const existingRecordMap = new Map();
+    existingRecords.forEach((r) => {
+      existingRecordMap.set(`${r.customer_id}:${r.milk_type}`, r);
+    });
+
+    const savedRecords = [];
+    const affectedCustomerIds = new Set();
+
+    for (const item of records) {
+      const { customer_id, milk_type, quantity_liters } = item;
+      const customer = customerMap.get(customer_id);
+      if (!customer) continue;
+
+      const key = `${customer_id}:${milk_type}`;
+      const existing = existingRecordMap.get(key);
+      const qtyNum = parseFloat(quantity_liters);
+      const fatPercentage = normalizeQuality(item.fat_percentage, 'FAT percentage', 20);
+      const snf = normalizeQuality(item.snf, 'SNF', 15);
+
+      if (!qtyNum || isNaN(qtyNum) || qtyNum <= 0) {
+        if (existing) {
+          await existing.update({ deleted_at: new Date(), updated_at: new Date() }, { transaction });
+          affectedCustomerIds.add(customer_id);
+        }
+        continue;
+      }
+
+      const appliedRate = item.rate_per_liter
+        ? parseFloat(item.rate_per_liter)
+        : (milk_type === 'cow' ? parseFloat(customer.cow_rate || 0) : parseFloat(customer.buffalo_rate || 0));
+
+      if (appliedRate <= 0) {
+        throw {
+          statusCode: 400,
+          message: `Rate not configured for ${milk_type} milk for customer "${customer.full_name}"`
+        };
+      }
+
+      const total_amount = parseFloat((qtyNum * appliedRate).toFixed(2));
+
+      if (existing) {
+        existing.quantity_liters = qtyNum;
+        existing.rate_per_liter = appliedRate;
+        existing.total_amount = total_amount;
+        existing.fat_percentage = fatPercentage;
+        existing.snf = snf;
+        await existing.save({ transaction });
+        savedRecords.push(existing);
+      } else {
+        const created = await MilkRecord.create(
+          {
+            milkman_id: milkmanId,
+            customer_id,
+            record_date,
+            milk_type,
+            shift,
+            quantity_liters: qtyNum,
+            fat_percentage: fatPercentage,
+            snf,
+            rate_per_liter: appliedRate,
+            total_amount
+          },
+          { transaction }
+        );
+        savedRecords.push(created);
+      }
+
+      affectedCustomerIds.add(customer_id);
+    }
+
+    await sequelize.query('SELECT RELEASE_LOCK(:lockName)', { replacements: { lockName }, transaction });
+    await transaction.commit();
+    await invalidateMilkmanCache(milkmanId, ['dashboard']);
+
+    return {
+      message: `Batch save completed: ${savedRecords.length} records processed successfully.`,
+      data: {
+        record_date,
+        shift,
+        total_saved: savedRecords.length,
+        affected_customers: Array.from(affectedCustomerIds),
+        records: savedRecords
+      }
+    };
+  } catch (error) {
+    if (!transaction.finished) {
+      await sequelize.query('SELECT RELEASE_LOCK(:lockName)', { replacements: { lockName }, transaction }).catch(() => undefined);
+    }
+    await transaction.rollback();
+    throw error;
+  }
+};
 
 /**
  * Add Daily Milk Record
  */
 const addMilkRecord = async (milkmanId, recordData) => {
   try {
-    const { customer_id, record_date, milk_type, shift, quantity_liters } = recordData;
+    const { customer_id, record_date, milk_type, shift, quantity_liters, fat_percentage, snf } = recordData;
 
     // Validate customer belongs to milkman
     const customer = await Customer.findOne({
@@ -48,9 +193,12 @@ const addMilkRecord = async (milkmanId, recordData) => {
       milk_type,
       shift,
       quantity_liters,
+      fat_percentage: normalizeQuality(fat_percentage, 'FAT percentage', 20),
+      snf: normalizeQuality(snf, 'SNF', 15),
       rate_per_liter: appliedRate,
       total_amount
     });
+    await invalidateMilkmanCache(milkmanId, ['dashboard']);
 
     return {
       message: SUCCESS_MESSAGES.CREATED_SUCCESSFULLY,
@@ -119,6 +267,11 @@ const getCustomerMilkRecords = async (milkmanId, customerId, filters = {}) => {
  */
 const getMilkRecordsByDate = async (milkmanId, recordDate, shift = null) => {
   try {
+    return readThrough({
+      milkmanId,
+      type: 'dashboard',
+      key: `records:${recordDate}:${shift || 'all'}`,
+      loader: async () => {
     const whereClause = {
       milkman_id: milkmanId,
       [Op.and]: [where(fn('DATE', col('record_date')), recordDate)]
@@ -142,7 +295,9 @@ const getMilkRecordsByDate = async (milkmanId, recordDate, shift = null) => {
       ]
     });
 
-    return records;
+    return records.map((record) => record.toJSON());
+      }
+    });
   } catch (error) {
     throw error;
   }
@@ -249,7 +404,7 @@ const updateMilkRecord = async (milkmanId, recordId, updateData) => {
       };
     }
 
-    const { quantity_liters, rate_per_liter, milk_type, shift } = updateData;
+    const { quantity_liters, rate_per_liter, milk_type, shift, fat_percentage, snf } = updateData;
 
     // Recalculate total if quantity or rate changed
     const updatedData = {};
@@ -257,6 +412,8 @@ const updateMilkRecord = async (milkmanId, recordId, updateData) => {
     if (rate_per_liter) updatedData.rate_per_liter = rate_per_liter;
     if (milk_type) updatedData.milk_type = milk_type;
     if (shift) updatedData.shift = shift;
+    if (fat_percentage !== undefined) updatedData.fat_percentage = normalizeQuality(fat_percentage, 'FAT percentage', 20);
+    if (snf !== undefined) updatedData.snf = normalizeQuality(snf, 'SNF', 15);
 
     if (updatedData.quantity_liters || updatedData.rate_per_liter) {
       const qty = parseFloat(updatedData.quantity_liters || record.quantity_liters);
@@ -265,6 +422,7 @@ const updateMilkRecord = async (milkmanId, recordId, updateData) => {
     }
 
     const updatedRecord = await record.update(updatedData);
+    await invalidateMilkmanCache(milkmanId, ['dashboard']);
 
     return {
       message: SUCCESS_MESSAGES.UPDATED_SUCCESSFULLY,
@@ -294,7 +452,8 @@ const deleteMilkRecord = async (milkmanId, recordId) => {
       };
     }
 
-    await record.destroy();
+    await record.update({ deleted_at: new Date(), updated_at: new Date() });
+    await invalidateMilkmanCache(milkmanId, ['dashboard']);
 
     return {
       message: SUCCESS_MESSAGES.DELETED_SUCCESSFULLY,
@@ -311,7 +470,11 @@ const deleteMilkRecord = async (milkmanId, recordId) => {
 const getTodaysMilkRecords = async (milkmanId) => {
   try {
     const today = new Date().toISOString().split('T')[0];
-
+    return readThrough({
+      milkmanId,
+      type: 'dashboard',
+      key: `today:${today}`,
+      loader: async () => {
     const records = await MilkRecord.findAll({
       where: {
         milkman_id: milkmanId,
@@ -329,14 +492,17 @@ const getTodaysMilkRecords = async (milkmanId) => {
     return {
       date: today,
       total_records: records.length,
-      records
+      records: records.map((record) => record.toJSON())
     };
+      }
+    });
   } catch (error) {
     throw error;
   }
 };
 
 module.exports = {
+  saveBatchMilkRecords,
   addMilkRecord,
   getCustomerMilkRecords,
   getMilkRecordsByDate,

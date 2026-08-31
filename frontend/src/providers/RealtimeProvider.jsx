@@ -68,6 +68,25 @@ export function RealtimeProvider({ children }) {
       }));
     });
 
+    socket.on('tracking:payment-request', (payload) => {
+      if (!isActive || !payload) return;
+      dispatch(addRealtimeEvent({
+        type: 'payment_request',
+        payload,
+        received_at: new Date().toISOString()
+      }));
+      const role = user?.role;
+      if (role === 'milkman' && payload.status === 'pending') {
+        toast('Cash payment request from a customer');
+      }
+      if (role === 'customer' && payload.status === 'approved') {
+        toast('Your cash payment was approved');
+      }
+      if (role === 'customer' && payload.status === 'rejected') {
+        toast('Cash payment request was not approved');
+      }
+    });
+
     socket.on('tracking:order', (payload) => {
       dispatch(addRealtimeEvent({
         type: 'order',
@@ -84,7 +103,7 @@ export function RealtimeProvider({ children }) {
       isActive = false;
       socket.disconnect();
     };
-  }, [dispatch, isAuthenticated, token, user?.id]);
+  }, [dispatch, isAuthenticated, token, user?.id, user?.role]);
 
   useEffect(() => {
     if (!isAuthenticated) {

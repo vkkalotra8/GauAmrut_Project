@@ -1,6 +1,9 @@
 const { Milkman, Customer, User } = require('../models');
 const { generateMilkmanCode } = require('../utils/helpers');
 const { ERROR_MESSAGES, SUCCESS_MESSAGES } = require('../config/constants');
+const { sequelize } = require('../config/database');
+const { getAdjustmentsForSheet } = require('./deliveryAdjustmentService');
+const { readThrough, invalidateMilkmanCache } = require('./cacheService');
 
 /**
  * Get Milkman Profile
@@ -29,6 +32,7 @@ const getMilkmanProfile = async (milkmanId) => {
       full_name: milkman.full_name,
       mobile_number: milkman.mobile_number,
       business_name: milkman.business_name,
+      upi_id: milkman.upi_id,
       milkman_code: milkman.milkman_code,
       is_verified: milkman.is_verified,
       subscription_status: milkman.subscription_status,
@@ -46,6 +50,9 @@ const getMilkmanProfile = async (milkmanId) => {
  */
 const updateMilkmanProfile = async (milkmanId, updateData) => {
   try {
+    if (updateData.upi_id && (String(updateData.upi_id).trim().length > 100 || !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(String(updateData.upi_id).trim()))) {
+      throw { statusCode: 400, message: 'Enter a valid UPI ID, for example name@bank.' };
+    }
     const milkman = await Milkman.findByPk(milkmanId);
 
     if (!milkman) {
@@ -56,16 +63,17 @@ const updateMilkmanProfile = async (milkmanId, updateData) => {
     }
 
     // Only allow updating specific fields
-    const allowedFields = ['full_name', 'mobile_number', 'business_name'];
+    const allowedFields = ['full_name', 'mobile_number', 'business_name', 'upi_id'];
     const dataToUpdate = {};
 
     allowedFields.forEach(field => {
-      if (updateData[field]) {
-        dataToUpdate[field] = updateData[field];
+      if (updateData[field] !== undefined) {
+        dataToUpdate[field] = field === 'upi_id' ? (String(updateData[field]).trim() || null) : updateData[field];
       }
     });
 
     const updatedMilkman = await milkman.update(dataToUpdate);
+    await invalidateMilkmanCache(milkmanId, ['dashboard']);
 
     return {
       message: SUCCESS_MESSAGES.UPDATED_SUCCESSFULLY,
@@ -102,13 +110,14 @@ const regenerateMilkmanCode = async (milkmanId) => {
       }
     }
 
+    const oldCode = milkman.milkman_code;
     milkman.milkman_code = newCode;
     await milkman.save();
 
     return {
       message: 'Milkman code regenerated successfully',
       data: {
-        old_code: milkman.milkman_code,
+        old_code: oldCode,
         new_code: newCode
       }
     };
@@ -122,6 +131,16 @@ const regenerateMilkmanCode = async (milkmanId) => {
  */
 const getMilkmanCustomers = async (milkmanId, filters = {}) => {
   try {
+    const normalizedFilters = {
+      status: filters.status || 'all',
+      shift: filters.shift || 'all',
+      date: filters.date || 'none'
+    };
+    return readThrough({
+      milkmanId,
+      type: 'customers',
+      key: [normalizedFilters.status, normalizedFilters.shift, normalizedFilters.date].join(':'),
+      loader: async () => {
     const whereClause = { milkman_id: milkmanId };
 
     // Filter by active status
@@ -144,6 +163,13 @@ const getMilkmanCustomers = async (milkmanId, filters = {}) => {
         'address',
         'cow_rate',
         'buffalo_rate',
+        'default_morning_cow_qty',
+        'default_morning_buffalo_qty',
+        'default_evening_cow_qty',
+        'default_evening_buffalo_qty',
+        'morning_route_order',
+        'evening_route_order',
+        'preferred_language',
         'start_date',
         'end_date',
         'is_active',
@@ -151,10 +177,28 @@ const getMilkmanCustomers = async (milkmanId, filters = {}) => {
         'removed_at',
         'created_at'
       ],
-      order: [['created_at', 'DESC']]
+      order: filters.shift === 'morning' || filters.shift === 'evening'
+        ? [[`${filters.shift}_route_order`, 'ASC'], ['created_at', 'ASC']]
+        : [['created_at', 'DESC']]
     });
 
-    return customers;
+    if (filters.date && ['morning', 'evening'].includes(filters.shift)) {
+      const adjustments = await getAdjustmentsForSheet(milkmanId, filters.date, filters.shift);
+      const byCustomer = new Map();
+      adjustments.forEach((adjustment) => {
+        const list = byCustomer.get(adjustment.customer_id) || [];
+        list.push(adjustment.toJSON());
+        byCustomer.set(adjustment.customer_id, list);
+      });
+      return customers.map((customer) => ({
+        ...customer.toJSON(),
+        delivery_adjustments: byCustomer.get(customer.id) || []
+      }));
+    }
+
+    return customers.map((customer) => customer.toJSON());
+      }
+    });
   } catch (error) {
     throw error;
   }
@@ -198,9 +242,14 @@ const addCustomer = async (milkmanId, customerData) => {
       address: customerData.address || null,
       cow_rate: customerData.cow_rate,
       buffalo_rate: customerData.buffalo_rate,
+      default_morning_cow_qty: customerData.default_morning_cow_qty || 0,
+      default_morning_buffalo_qty: customerData.default_morning_buffalo_qty || 0,
+      default_evening_cow_qty: customerData.default_evening_cow_qty || 0,
+      default_evening_buffalo_qty: customerData.default_evening_buffalo_qty || 0,
       start_date: customerData.start_date || new Date(),
       is_active: true
     });
+    await invalidateMilkmanCache(milkmanId);
 
     return {
       message: SUCCESS_MESSAGES.CREATED_SUCCESSFULLY,
@@ -231,16 +280,21 @@ const updateCustomer = async (milkmanId, customerId, updateData) => {
     }
 
     // Only allow updating specific fields
-    const allowedFields = ['full_name', 'mobile_number', 'address', 'cow_rate', 'buffalo_rate'];
+    const allowedFields = [
+      'full_name', 'mobile_number', 'address', 'cow_rate', 'buffalo_rate',
+      'default_morning_cow_qty', 'default_morning_buffalo_qty',
+      'default_evening_cow_qty', 'default_evening_buffalo_qty'
+    ];
     const dataToUpdate = {};
 
     allowedFields.forEach(field => {
-      if (updateData[field]) {
+      if (updateData[field] !== undefined && updateData[field] !== null) {
         dataToUpdate[field] = updateData[field];
       }
     });
 
     const updatedCustomer = await customer.update(dataToUpdate);
+    await invalidateMilkmanCache(milkmanId);
 
     return {
       message: SUCCESS_MESSAGES.UPDATED_SUCCESSFULLY,
@@ -285,6 +339,7 @@ const deactivateCustomer = async (milkmanId, customerId, endDate) => {
     if (customer.user_id) {
       await User.update({ is_active: false }, { where: { id: customer.user_id } });
     }
+    await invalidateMilkmanCache(milkmanId);
 
     return {
       message: 'Customer deactivated successfully. Historical data preserved.',
@@ -293,6 +348,45 @@ const deactivateCustomer = async (milkmanId, customerId, endDate) => {
   } catch (error) {
     throw error;
   }
+};
+
+const updateCustomerRouteOrder = async (milkmanId, shift, customerIds) => {
+  if (!['morning', 'evening'].includes(shift)) {
+    throw { statusCode: 400, message: 'Shift must be morning or evening' };
+  }
+
+  const normalizedIds = customerIds.map((id) => Number.parseInt(id, 10));
+  if (normalizedIds.some(Number.isNaN) || new Set(normalizedIds).size !== normalizedIds.length) {
+    throw { statusCode: 400, message: 'Customer route contains invalid or duplicate identifiers' };
+  }
+
+  const result = await sequelize.transaction(async (transaction) => {
+    const routeField = `${shift}_route_order`;
+    const allCustomers = await Customer.findAll({
+      where: { milkman_id: milkmanId, is_active: true, is_removed: false },
+      attributes: ['id'],
+      order: [[routeField, 'ASC'], ['created_at', 'ASC']],
+      transaction
+    });
+    const ownedIds = new Set(allCustomers.map((customer) => customer.id));
+    if (normalizedIds.some((customerId) => !ownedIds.has(customerId))) {
+      throw { statusCode: 403, message: 'Route contains a customer outside this milkman account' };
+    }
+
+    const selectedIds = new Set(normalizedIds);
+    const completeRoute = [
+      ...normalizedIds,
+      ...allCustomers.map((customer) => customer.id).filter((id) => !selectedIds.has(id))
+    ];
+    await Promise.all(completeRoute.map((customerId, index) => Customer.update(
+      { [routeField]: index + 1 },
+      { where: { id: customerId, milkman_id: milkmanId }, transaction }
+    )));
+
+    return { shift, updated_count: normalizedIds.length };
+  });
+  await invalidateMilkmanCache(milkmanId, ['customers']);
+  return result;
 };
 
 /**
@@ -328,6 +422,7 @@ const reactivateCustomer = async (milkmanId, customerId) => {
     if (customer.user_id) {
       await User.update({ is_active: true }, { where: { id: customer.user_id } });
     }
+    await invalidateMilkmanCache(milkmanId);
 
     return {
       message: 'Customer reactivated successfully',
@@ -374,6 +469,7 @@ const removeCustomerPermanently = async (milkmanId, customerId, removalDate) => 
     if (customer.user_id) {
       await User.update({ is_active: false }, { where: { id: customer.user_id } });
     }
+    await invalidateMilkmanCache(milkmanId);
 
     return {
       message: 'Customer permanently removed from active operations. Historical data preserved.',
@@ -389,6 +485,11 @@ const removeCustomerPermanently = async (milkmanId, customerId, removalDate) => 
  */
 const getMilkmanDashboardStats = async (milkmanId) => {
   try {
+    return readThrough({
+      milkmanId,
+      type: 'dashboard',
+      key: 'summary',
+      loader: async () => {
     const milkman = await Milkman.findByPk(milkmanId);
 
     if (!milkman) {
@@ -421,6 +522,8 @@ const getMilkmanDashboardStats = async (milkmanId) => {
       subscription_status: milkman.subscription_status,
       registration_date: milkman.created_at
     };
+      }
+    });
   } catch (error) {
     throw error;
   }
@@ -431,6 +534,7 @@ module.exports = {
   updateMilkmanProfile,
   regenerateMilkmanCode,
   getMilkmanCustomers,
+  updateCustomerRouteOrder,
   addCustomer,
   updateCustomer,
   deactivateCustomer,

@@ -1,0 +1,89 @@
+Before relatives use GauAmrut for real business, complete these items. The application is substantially improved, but I would not expose it publicly until this checklist passes.
+Must Complete
+1. Run a final production-readiness review
+   - Recheck all 15 resolved findings.
+   - Review the newer customer-history linking and admin-login changes.
+   - Confirm no tenant can access another milkman’s customers.
+2. Finish backend test modernization
+   - The new focused tests pass, and frontend tests are 127/127.
+   - Some older backend API tests still contain outdated registration and OTP expectations.
+   - The complete backend suite must pass before deployment.
+3. Perform a complete workflow test
+   - Milkman registration and verification.
+   - Customer registration and WhatsApp verification.
+   - Milkman-created offline customer later claiming existing records.
+   - Daily milk entry, corrections, absence, and batch save.
+   - Payments, approvals, invoices, reports, disputes, notifications, and backups.
+   - Admin permissions and settings.
+4. Configure production email and WhatsApp
+   - SMTP credentials for email OTP.
+   - WhatsApp Cloud API access token.
+   - Phone-number ID and approved OTP template.
+   - Delivery, payment, and billing templates.
+   - Existing-record claiming requires verified WhatsApp access.
+5. Choose production hosting
+   - Linux VPS or managed container host.
+   - MySQL 8 database.
+   - Persistent backup storage.
+   - Optional Redis service.
+   - Domain name and DNS access.
+6. Configure HTTPS
+   - Connect the domain.
+   - Install a valid TLS certificate.
+   - Redirect HTTP to HTTPS.
+   - Allow only the exact production frontend origin through CORS.
+7. Create production secrets
+   Required values include:
+   - JWT_SECRET
+   - SETTINGS_ENCRYPTION_KEY
+   - MYSQL_ROOT_PASSWORD
+   - MYSQL_PASSWORD
+   - DB_PASSWORD
+   - SMTP password
+   - WhatsApp access token
+   - Razorpay secret, if online payments are enabled
+   Generate new, long random values. Do not reuse development passwords.
+8. Rotate the admin password
+   - The current admin password was shared in this conversation and should be considered exposed.
+   - Create a new strong password before deployment.
+   - Keep it only in a password manager.
+   - Confirm the admin email and recovery access.
+9. Decide payment behavior
+   - Configure real Razorpay credentials if card/online payments are needed.
+   - Otherwise disable unavailable payment methods in Admin Settings.
+   - Test webhook verification and payment reconciliation before accepting real money.
+10. Prepare the production database
+    - Create a dedicated database user.
+    - Run npm run migrate.
+    - Create the production super-admin using npm run admin:ensure.
+    - Never copy unnecessary test accounts into production.
+    - Verify all foreign keys and indexes.
+11. Test Docker deployment
+    - Build all containers from scratch.
+    - Start MySQL, migrations, backend, and frontend.
+    - Verify health checks.
+    - Confirm the application survives container and server restarts.
+    - Confirm settings and records remain after restarts.
+12. Prove backup recovery
+    - Create an automatic backup.
+    - Download or copy it to separate storage.
+    - Restore it into a clean database.
+    - Confirm customers, milk records, payments, and settings are recoverable.
+    - A backup is not trustworthy until restoration succeeds.
+Business Preparation
+- Add the real dairy name, address, phone, UPI ID, rates, and support email.
+- Review invoice and PDF details.
+- Establish who can use the admin account.
+- Explain customer onboarding and milkman codes.
+- Prepare a short Hindi/Gujarati/English user guide.
+- Establish procedures for incorrect records, disputed payments, customer removal, and account recovery.
+- Decide data-retention and privacy policies.
+Launch Process
+1. Deploy to a private staging domain.
+2. Let one relative use it with test data for several days.
+3. Fix usability and workflow issues.
+4. Import or enter real customers.
+5. Take a pre-launch backup.
+6. Enable the production domain and HTTPS.
+7. Monitor logs, failed logins, WhatsApp delivery, backups, disk space, and database health daily during the first week.
+The next best step is a complete final production-readiness review, followed by fixing remaining backend tests and running a Docker deployment smoke test.

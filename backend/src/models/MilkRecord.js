@@ -25,7 +25,7 @@ const MilkRecord = sequelize.define('MilkRecord', {
     }
   },
   record_date: {
-    type: DataTypes.DATE,
+    type: DataTypes.DATEONLY,
     allowNull: false
   },
   milk_type: {
@@ -39,6 +39,16 @@ const MilkRecord = sequelize.define('MilkRecord', {
   quantity_liters: {
     type: DataTypes.DECIMAL(5, 2),
     allowNull: false
+  },
+  fat_percentage: {
+    type: DataTypes.DECIMAL(4, 2),
+    allowNull: true,
+    validate: { min: 0, max: 20 }
+  },
+  snf: {
+    type: DataTypes.DECIMAL(4, 2),
+    allowNull: true,
+    validate: { min: 0, max: 15 }
   },
   rate_per_liter: {
     type: DataTypes.DECIMAL(8, 2),
@@ -55,15 +65,26 @@ const MilkRecord = sequelize.define('MilkRecord', {
   updated_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'milk_records',
   timestamps: false,
+  defaultScope: {
+    where: { deleted_at: null }
+  },
+  scopes: {
+    withDeleted: {}
+  },
   indexes: [
     { fields: ['milkman_id'] },
     { fields: ['customer_id'] },
     { fields: ['record_date'] },
-    { fields: ['milkman_id', 'record_date'] }
+    { fields: ['milkman_id', 'record_date'] },
+    { fields: ['deleted_at'] }
   ]
 });
 

@@ -1,0 +1,57 @@
+const ADMIN_ROLES = Object.freeze({
+  SUPER_ADMIN: 'super_admin',
+  OPERATIONS: 'operations',
+  FINANCE: 'finance',
+  SUPPORT: 'support'
+});
+
+const ADMIN_PERMISSIONS = Object.freeze({
+  DASHBOARD_READ: 'dashboard.read',
+  USERS_READ: 'users.read',
+  USERS_MANAGE: 'users.manage',
+  OPERATIONS_READ: 'operations.read',
+  PAYMENTS_READ: 'payments.read',
+  PRODUCTS_READ: 'products.read',
+  PRODUCTS_MANAGE: 'products.manage',
+  DISPUTES_READ: 'disputes.read',
+  DISPUTES_MANAGE: 'disputes.manage',
+  ANALYTICS_READ: 'analytics.read',
+  AUDIT_READ: 'audit.read',
+  SETTINGS_READ: 'settings.read',
+  SETTINGS_WRITE: 'settings.write',
+  BACKUP_RUN: 'backup.run',
+  ACCESS_MANAGE: 'access.manage'
+});
+
+const ALL_PERMISSIONS = Object.values(ADMIN_PERMISSIONS);
+
+const ROLE_PERMISSIONS = Object.freeze({
+  [ADMIN_ROLES.SUPER_ADMIN]: ALL_PERMISSIONS,
+  [ADMIN_ROLES.OPERATIONS]: [
+    ADMIN_PERMISSIONS.DASHBOARD_READ,
+    ADMIN_PERMISSIONS.USERS_READ,
+    ADMIN_PERMISSIONS.USERS_MANAGE,
+    ADMIN_PERMISSIONS.OPERATIONS_READ,
+    ADMIN_PERMISSIONS.PRODUCTS_READ,
+    ADMIN_PERMISSIONS.PRODUCTS_MANAGE,
+    ADMIN_PERMISSIONS.DISPUTES_READ,
+    ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+    ADMIN_PERMISSIONS.ANALYTICS_READ
+  ],
+  [ADMIN_ROLES.FINANCE]: [
+    ADMIN_PERMISSIONS.DASHBOARD_READ,
+    ADMIN_PERMISSIONS.PAYMENTS_READ,
+    ADMIN_PERMISSIONS.ANALYTICS_READ
+  ],
+  [ADMIN_ROLES.SUPPORT]: [
+    ADMIN_PERMISSIONS.DASHBOARD_READ,
+    ADMIN_PERMISSIONS.USERS_READ,
+    ADMIN_PERMISSIONS.DISPUTES_READ,
+    ADMIN_PERMISSIONS.DISPUTES_MANAGE
+  ]
+});
+
+const normalizeAdminRole = (role) => ROLE_PERMISSIONS[role] ? role : ADMIN_ROLES.SUPPORT;
+const getAdminPermissions = (role) => [...ROLE_PERMISSIONS[normalizeAdminRole(role)]];
+
+module.exports = { ADMIN_ROLES, ADMIN_PERMISSIONS, ROLE_PERMISSIONS, normalizeAdminRole, getAdminPermissions };

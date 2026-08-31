@@ -5,138 +5,82 @@
 
 const reportService = require('../services/reportService');
 const { ERROR_MESSAGES, SUCCESS_MESSAGES } = require('../config/constants');
-const PDFDocument = require('pdfkit');
+const {
+  addDetailsGrid, addDocumentHeader, addSectionTitle, addSummaryCards, addTable,
+  buildPdfFileName, createPdf, finalizePdf
+} = require('../utils/pdfDocument');
 
 const formatCurrency = (value) => {
   const amount = Number.parseFloat(value || 0);
   return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
 };
 
-const addPdfHeader = (doc, title, subtitle) => {
-  doc.fontSize(18).text(title, { align: 'left' });
-  doc.moveDown(0.2);
-  if (subtitle) {
-    doc.fontSize(10).fillColor('#555555').text(subtitle);
-  }
-  doc.fillColor('#000000');
-  doc.moveDown(0.8);
-};
-
-const addLabelValue = (doc, label, value) => {
-  doc.font('Helvetica-Bold').text(`${label}: `, { continued: true });
-  doc.font('Helvetica').text(String(value ?? 'N/A'));
-};
-
 const renderMonthlySummaryPdf = (doc, reportData) => {
-  addPdfHeader(
-    doc,
-    reportData?.header?.reportTitle || 'Monthly Summary Report',
-    `Business: ${reportData?.header?.businessName || 'N/A'} | Generated: ${reportData?.header?.generatedDate || 'N/A'}`
-  );
-
-  addLabelValue(doc, 'Milkman Code', reportData?.milkman?.code || 'N/A');
-  addLabelValue(doc, 'Total Quantity (L)', reportData?.milkStatistics?.totalQuantity || '0.00');
-  addLabelValue(doc, 'Milk Amount', formatCurrency(reportData?.milkStatistics?.totalAmount));
-  addLabelValue(doc, 'Total Records', reportData?.milkStatistics?.totalRecords || 0);
-  doc.moveDown(0.6);
-
-  doc.font('Helvetica-Bold').text('Payment Statistics');
-  doc.font('Helvetica');
-  addLabelValue(doc, 'Total Collected', formatCurrency(reportData?.paymentStatistics?.totalCollected));
-  addLabelValue(doc, 'Paid Customers', reportData?.paymentStatistics?.paidCustomers || 0);
-  addLabelValue(doc, 'Partial Customers', reportData?.paymentStatistics?.partialCustomers || 0);
-  addLabelValue(doc, 'Pending Customers', reportData?.paymentStatistics?.pendingCustomers || 0);
-  doc.moveDown(0.6);
-
-  doc.font('Helvetica-Bold').text('Financial Summary');
-  doc.font('Helvetica');
-  addLabelValue(doc, 'Milk Due', formatCurrency(reportData?.financialSummary?.milkDue));
-  addLabelValue(doc, 'Payment Collected', formatCurrency(reportData?.financialSummary?.paymentCollected));
-  addLabelValue(doc, 'Collection %', `${reportData?.financialSummary?.percentageCollected || '0.00'}%`);
-  addLabelValue(doc, 'Outstanding', formatCurrency(reportData?.financialSummary?.outstanding));
+  addDocumentHeader(doc, { title: reportData.header?.reportTitle, period: `Generated ${reportData.header?.generatedDate}`, milkman: reportData.milkman });
+  addSectionTitle(doc, 'Milk & Collection Summary');
+  addSummaryCards(doc, [
+    { label: 'Milk Quantity', value: `${reportData.milkStatistics?.totalQuantity || 0} L` },
+    { label: 'Milk Due', value: `Rs ${formatCurrency(reportData.financialSummary?.milkDue)}` },
+    { label: 'Collected', value: `Rs ${formatCurrency(reportData.paymentStatistics?.totalCollected)}` },
+    { label: 'Outstanding', value: `Rs ${formatCurrency(reportData.financialSummary?.outstanding)}` }
+  ]);
+  addSectionTitle(doc, 'Operational Details');
+  addDetailsGrid(doc, [
+    ['Delivery Records', reportData.milkStatistics?.totalRecords], ['Active Customers', reportData.paymentStatistics?.totalCustomers],
+    ['Paid Customers', reportData.paymentStatistics?.paidCustomers], ['Partially Paid', reportData.paymentStatistics?.partialCustomers],
+    ['Pending Customers', reportData.paymentStatistics?.pendingCustomers], ['Collection Rate', `${reportData.financialSummary?.percentageCollected || 0}%`],
+    ['Product Orders', reportData.productStatistics?.totalOrders], ['Product Revenue', `Rs ${formatCurrency(reportData.productStatistics?.totalRevenue)}`]
+  ]);
 };
 
 const renderCustomerMonthlyPdf = (doc, reportData) => {
-  addPdfHeader(
-    doc,
-    reportData?.header?.reportTitle || 'Customer Monthly Report',
-    `Business: ${reportData?.header?.businessName || 'N/A'} | Generated: ${reportData?.header?.generatedDate || 'N/A'}`
-  );
-
-  doc.font('Helvetica-Bold').text('Customer Details');
-  doc.font('Helvetica');
-  addLabelValue(doc, 'Name', reportData?.customer?.name || 'N/A');
-  addLabelValue(doc, 'Phone', reportData?.customer?.phone || 'N/A');
-  addLabelValue(doc, 'Address', reportData?.customer?.address || 'N/A');
-  doc.moveDown(0.6);
-
-  doc.font('Helvetica-Bold').text('Itemized Milk Records');
-  doc.font('Helvetica').fontSize(9);
-  doc.text('Date | Shift | Type | Quantity | Rate | Amount');
-  doc.moveDown(0.2);
-  const rows = reportData?.itemized?.records || [];
-  rows.forEach((record) => {
-    doc.text(
-      `${record.date} | ${record.shift} | ${record.milkType} | ${record.quantity} | ${record.rate} | ${record.amount}`
-    );
+  addDocumentHeader(doc, { title: reportData.header?.reportTitle, period: `Generated ${reportData.header?.generatedDate} ${reportData.header?.generatedTime || ''}`, milkman: reportData.milkman, customer: reportData.customer });
+  addSectionTitle(doc, 'Billing Summary');
+  addSummaryCards(doc, [
+    { label: 'Quantity', value: `${reportData.itemized?.summary?.totalQuantity || 0} L` },
+    { label: 'Total Due', value: `Rs ${formatCurrency(reportData.payment?.totalDue)}` },
+    { label: 'Paid', value: `Rs ${formatCurrency(reportData.payment?.totalPaid)}` },
+    { label: 'Balance', value: `Rs ${formatCurrency(reportData.payment?.amountPending)}` }
+  ]);
+  addSectionTitle(doc, 'Delivery Details');
+  addTable(doc, {
+    columns: [
+      { key: 'date', label: 'Date', width: 64 }, { key: 'shift', label: 'Shift', width: 48 }, { key: 'milkType', label: 'Milk', width: 54 },
+      { key: 'quantityText', label: 'Qty (L)', width: 55, align: 'right' }, { key: 'fatText', label: 'FAT %', width: 48, align: 'right' },
+      { key: 'snfText', label: 'SNF', width: 48, align: 'right' }, { key: 'rateText', label: 'Rate', width: 65, align: 'right' },
+      { key: 'amountText', label: 'Amount', width: 79, align: 'right' }
+    ],
+    rows: (reportData.itemized?.records || []).map((row) => ({ ...row, quantityText: row.quantity, fatText: row.fatPercentage, snfText: row.snf, rateText: `Rs ${row.rate}`, amountText: `Rs ${row.amount}` }))
   });
-  doc.moveDown(0.4);
-
-  addLabelValue(doc, 'Total Quantity', reportData?.itemized?.summary?.totalQuantity || '0.00');
-  addLabelValue(doc, 'Total Amount', formatCurrency(reportData?.itemized?.summary?.totalAmount));
-  addLabelValue(doc, 'Total Paid', formatCurrency(reportData?.payment?.totalPaid));
-  addLabelValue(doc, 'Amount Pending', formatCurrency(reportData?.payment?.amountPending));
-  addLabelValue(doc, 'Payment Status', reportData?.payment?.paymentStatus || 'N/A');
+  addSectionTitle(doc, 'Payment Details');
+  addDetailsGrid(doc, [['Payment Status', reportData.payment?.paymentStatus], ['Payment Entries', reportData.payment?.paymentHistory?.length || 0]]);
+  addTable(doc, {
+    columns: [{ key: 'date', label: 'Date', width: 125 }, { key: 'amountText', label: 'Amount', width: 130, align: 'right' }, { key: 'method', label: 'Method', width: 128 }, { key: 'status', label: 'Status', width: 128 }],
+    rows: (reportData.payment?.paymentHistory || []).map((row) => ({ ...row, amountText: `Rs ${row.amount}` })), emptyMessage: 'No payment entries for this period.'
+  });
 };
 
 const renderPaymentHistoryPdf = (doc, reportData) => {
-  addPdfHeader(
-    doc,
-    reportData?.header?.reportTitle || 'Payment History Report',
-    `Business: ${reportData?.header?.businessName || 'N/A'} | Generated: ${reportData?.header?.generatedDate || 'N/A'}`
-  );
-
-  doc.font('Helvetica-Bold').text('Customer Details');
-  doc.font('Helvetica');
-  addLabelValue(doc, 'Name', reportData?.customer?.name || 'N/A');
-  addLabelValue(doc, 'Phone', reportData?.customer?.phone || 'N/A');
-  addLabelValue(doc, 'Total Records', reportData?.totalRecords || 0);
-  doc.moveDown(0.6);
-
-  doc.font('Helvetica-Bold').text('Payment Entries');
-  doc.font('Helvetica').fontSize(9);
-  doc.text('Month/Year | Due | Paid | Status | Method | Recorded Date');
-  doc.moveDown(0.2);
-  const rows = reportData?.paymentHistory || [];
-  rows.forEach((entry) => {
-    doc.text(
-      `${entry.month || '-'}-${entry.year || '-'} | ${entry.dueAmount} | ${entry.paidAmount} | ${entry.status} | ${entry.method} | ${entry.recordedDate}`
-    );
+  addDocumentHeader(doc, { title: reportData.header?.reportTitle, period: `Generated ${reportData.header?.generatedDate}`, milkman: reportData.milkman, customer: reportData.customer });
+  addSectionTitle(doc, 'Payment History');
+  addTable(doc, {
+    columns: [{ key: 'period', label: 'Month', width: 75 }, { key: 'due', label: 'Due', width: 88, align: 'right' }, { key: 'paid', label: 'Paid', width: 88, align: 'right' }, { key: 'status', label: 'Status', width: 80 }, { key: 'method', label: 'Method', width: 80 }, { key: 'recordedDate', label: 'Recorded', width: 100 }],
+    rows: (reportData.paymentHistory || []).map((row) => ({ ...row, period: `${row.month || '-'}-${row.year || '-'}`, due: `Rs ${row.dueAmount}`, paid: `Rs ${row.paidAmount}` }))
   });
 };
 
 const renderProductSalesPdf = (doc, reportData) => {
-  addPdfHeader(
-    doc,
-    reportData?.header?.reportTitle || 'Product Sales Report',
-    `Business: ${reportData?.header?.businessName || 'N/A'} | Generated: ${reportData?.header?.generatedDate || 'N/A'}`
-  );
-
-  doc.font('Helvetica-Bold').text('Sales Data');
-  doc.font('Helvetica').fontSize(9);
-  doc.text('Type | Orders | Quantity | Revenue | Delivered | Pending | Cancelled');
-  doc.moveDown(0.2);
-  const rows = reportData?.salesData || [];
-  rows.forEach((entry) => {
-    doc.text(
-      `${entry.type} | ${entry.totalOrders} | ${entry.totalQuantity} | ${entry.totalRevenue} | ${entry.delivered} | ${entry.pending} | ${entry.cancelled}`
-    );
+  addDocumentHeader(doc, { title: reportData.header?.reportTitle, period: `Generated ${reportData.header?.generatedDate}`, milkman: reportData.milkman });
+  addSectionTitle(doc, 'Sales Summary');
+  addSummaryCards(doc, [
+    { label: 'Orders', value: reportData.totalOrderCount || 0 }, { label: 'Revenue', value: `Rs ${formatCurrency(reportData.totalRevenue)}` },
+    { label: 'Average Order', value: `Rs ${formatCurrency(reportData.averageOrderValue)}` }
+  ]);
+  addSectionTitle(doc, 'Product Details');
+  addTable(doc, {
+    columns: [{ key: 'type', label: 'Product', width: 102 }, { key: 'totalOrders', label: 'Orders', width: 60, align: 'right' }, { key: 'totalQuantity', label: 'Qty', width: 58, align: 'right' }, { key: 'revenue', label: 'Revenue', width: 85, align: 'right' }, { key: 'delivered', label: 'Delivered', width: 70, align: 'right' }, { key: 'pending', label: 'Pending', width: 66, align: 'right' }, { key: 'cancelled', label: 'Cancelled', width: 70, align: 'right' }],
+    rows: (reportData.salesData || []).map((row) => ({ ...row, revenue: `Rs ${formatCurrency(row.totalRevenue)}` }))
   });
-  doc.moveDown(0.5);
-
-  addLabelValue(doc, 'Total Orders', reportData?.summary?.totalOrders || 0);
-  addLabelValue(doc, 'Total Revenue', formatCurrency(reportData?.summary?.totalRevenue));
-  addLabelValue(doc, 'Average Order Value', formatCurrency(reportData?.summary?.averageOrderValue));
 };
 
 /**
@@ -510,11 +454,12 @@ exports.exportReportPDF = async (req, res) => {
         });
     }
 
-    const fileName = `report_${report_type}_${_month}_${_year}.pdf`;
+    const customerName = reportData?.customer?.name || 'All Customers';
+    const fileName = buildPdfFileName(customerName, report_type);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
 
-    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    const doc = createPdf();
     doc.pipe(res);
 
     switch (report_type) {
@@ -534,7 +479,7 @@ exports.exportReportPDF = async (req, res) => {
         break;
     }
 
-    doc.end();
+    finalizePdf(doc);
     return undefined;
   } catch (error) {
     console.error('Error in exportReportPDF:', error);

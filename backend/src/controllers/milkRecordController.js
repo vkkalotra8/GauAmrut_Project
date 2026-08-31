@@ -1,4 +1,5 @@
 const {
+  saveBatchMilkRecords,
   addMilkRecord,
   getCustomerMilkRecords,
   getMilkRecordsByDate,
@@ -11,6 +12,90 @@ const { ERROR_MESSAGES, SUCCESS_MESSAGES, NOTIFICATION_TYPES } = require('../con
 const { Customer } = require('../models');
 const { createNotification } = require('../services/notificationService');
 const { emitToMilkman, emitToCustomer } = require('../realtime/socket');
+const { executeIdempotent } = require('../services/idempotencyService');
+const { queueDeliveryAlerts } = require('../services/whatsAppAlertService');
+
+/**
+ * Save Batch Milk Records Controller
+ */
+const saveBatchRecords = async (req, res) => {
+  try {
+    const milkmanId = req.params.milkman_id;
+    const { record_date, shift, records } = req.body;
+
+    if (req.user.milkman_id !== parseInt(milkmanId)) {
+      return res.status(403).json({
+        success: false,
+        message: ERROR_MESSAGES.ACCESS_DENIED
+      });
+    }
+
+    if (!record_date || !shift || !Array.isArray(records)) {
+      return res.status(400).json({
+        success: false,
+        message: 'record_date, shift, and records array are required'
+      });
+    }
+
+    const execution = await executeIdempotent({
+      scope: `delivery:${milkmanId}`,
+      key: req.get('Idempotency-Key') || req.body.idempotency_key,
+      payload: { record_date, shift, records },
+      operation: async () => {
+        const result = await saveBatchMilkRecords(milkmanId, { record_date, shift, records });
+        return { status: 200, body: { success: true, message: result.message, data: result.data } };
+      }
+    });
+
+    res.setHeader('Idempotency-Replayed', execution.replayed ? 'true' : 'false');
+    res.status(execution.status).json(execution.body);
+    const result = { data: execution.body.data };
+
+    if (execution.replayed) {
+      await queueDeliveryAlerts({
+        milkmanId: parseInt(milkmanId, 10), recordDate: record_date, shift,
+        records: result.data.records || [], requestKey: req.get('Idempotency-Key') || req.body.idempotency_key
+      }).catch((error) => console.error('Delivery alert recovery failed:', error.message));
+      return;
+    }
+
+    try {
+      emitToMilkman(parseInt(milkmanId), 'tracking:milk_records_batch', {
+        milkman_id: parseInt(milkmanId),
+        record_date,
+        shift,
+        total_saved: result.data.total_saved
+      });
+
+      if (result.data.records?.length > 0) {
+        for (const record of result.data.records) {
+          emitToCustomer(record.customer_id, 'tracking:milk_record', {
+            record_id: record.id,
+            customer_id: record.customer_id,
+            milkman_id: parseInt(milkmanId),
+            record_date,
+            quantity_liters: record.quantity_liters,
+            total_amount: record.total_amount
+          });
+        }
+        await queueDeliveryAlerts({
+          milkmanId: parseInt(milkmanId, 10),
+          recordDate: record_date,
+          shift,
+          records: result.data.records,
+          requestKey: req.get('Idempotency-Key') || req.body.idempotency_key
+        });
+      }
+    } catch (notifErr) {
+      console.error('Batch realtime emit failed:', notifErr.message);
+    }
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || ERROR_MESSAGES.INTERNAL_SERVER_ERROR
+    });
+  }
+};
 
 /**
  * Add Milk Record Controller
@@ -18,7 +103,7 @@ const { emitToMilkman, emitToCustomer } = require('../realtime/socket');
 const addRecord = async (req, res) => {
   try {
     const milkmanId = req.params.milkman_id;
-    const { customer_id, record_date, milk_type, shift, quantity_liters } = req.body;
+    const { customer_id, record_date, milk_type, shift, quantity_liters, fat_percentage, snf } = req.body;
 
     // Verify user is accessing their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
@@ -36,12 +121,21 @@ const addRecord = async (req, res) => {
       });
     }
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(record_date) || Number.isNaN(Date.parse(`${record_date}T00:00:00Z`))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Record date must be a valid date in YYYY-MM-DD format'
+      });
+    }
+
     const result = await addMilkRecord(milkmanId, {
       customer_id,
       record_date,
       milk_type,
       shift,
-      quantity_liters
+      quantity_liters,
+      fat_percentage,
+      snf
     });
 
     res.status(201).json({
@@ -50,7 +144,6 @@ const addRecord = async (req, res) => {
       data: result.data
     });
 
-    // Fire-and-forget notifications/events should never crash API process
     try {
       const customer = await Customer.findByPk(customer_id);
       if (customer?.user_id) {
@@ -81,8 +174,11 @@ const addRecord = async (req, res) => {
         quantity_liters,
         total_amount: result.data.total_amount
       });
+      await queueDeliveryAlerts({
+        milkmanId: parseInt(milkmanId, 10), recordDate: record_date, shift,
+        records: [result.data], requestKey: `record-${result.data.id}`
+      });
     } catch (notificationError) {
-      // Keep write operation successful even if realtime/notification fails
       console.error('Notification emit failed after addRecord:', notificationError.message);
     }
   } catch (error) {
@@ -102,7 +198,6 @@ const getCustomerRecords = async (req, res) => {
     const customerId = req.params.customer_id;
     const { start_date, end_date } = req.query;
 
-    // Verify user is accessing their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -136,7 +231,6 @@ const getRecordsByDate = async (req, res) => {
     const milkmanId = req.params.milkman_id;
     const { date, shift } = req.query;
 
-    // Verify user is accessing their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -178,7 +272,6 @@ const getTodayRecords = async (req, res) => {
   try {
     const milkmanId = req.params.milkman_id;
 
-    // Verify user is accessing their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -210,7 +303,6 @@ const getMonthSummary = async (req, res) => {
     const customerId = req.params.customer_id;
     const { year, month } = req.query;
 
-    // Verify user is accessing their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -247,9 +339,8 @@ const updateRecord = async (req, res) => {
   try {
     const milkmanId = req.params.milkman_id;
     const recordId = req.params.record_id;
-    const { quantity_liters, rate_per_liter, milk_type, shift } = req.body;
+    const { quantity_liters, rate_per_liter, milk_type, shift, fat_percentage, snf } = req.body;
 
-    // Verify user is updating their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -261,7 +352,9 @@ const updateRecord = async (req, res) => {
       quantity_liters,
       rate_per_liter,
       milk_type,
-      shift
+      shift,
+      fat_percentage,
+      snf
     });
 
     res.status(200).json({
@@ -285,7 +378,6 @@ const deleteRecord = async (req, res) => {
     const milkmanId = req.params.milkman_id;
     const recordId = req.params.record_id;
 
-    // Verify user is deleting their own records
     if (req.user.milkman_id !== parseInt(milkmanId)) {
       return res.status(403).json({
         success: false,
@@ -309,6 +401,7 @@ const deleteRecord = async (req, res) => {
 };
 
 module.exports = {
+  saveBatchRecords,
   addRecord,
   getCustomerRecords,
   getRecordsByDate,

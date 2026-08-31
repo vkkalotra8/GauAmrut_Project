@@ -7,7 +7,8 @@ function PaymentModal({ isOpen, onClose, onSubmit, customers = [], loading = fal
   const [formData, setFormData] = useState({
     customer_id: '',
     amount: '',
-    payment_method: 'cash',
+    payment_source: 'cash',
+    upi_reference_id: '',
     notes: ''
   });
   const [errors, setErrors] = useState({});
@@ -17,7 +18,8 @@ function PaymentModal({ isOpen, onClose, onSubmit, customers = [], loading = fal
     setFormData({
       customer_id: '',
       amount: '',
-      payment_method: 'cash',
+      payment_source: 'cash',
+      upi_reference_id: '',
       notes: ''
     });
     setErrors({});
@@ -30,6 +32,15 @@ function PaymentModal({ isOpen, onClose, onSubmit, customers = [], loading = fal
       newErrors.amount = 'Amount is required';
     } else if (Number(formData.amount) <= 0) {
       newErrors.amount = 'Amount must be greater than 0';
+    } else {
+      const selected = customers.find((c) => String(c.id) === String(formData.customer_id));
+      const pending = Number(selected?.pending_payment || 0);
+      if (pending > 0 && Number(formData.amount) > pending + 0.001) {
+        newErrors.amount = `Cannot exceed outstanding balance (Rs ${pending.toFixed(2)})`;
+      }
+    }
+    if (formData.payment_source === 'upi_qr' && !formData.upi_reference_id.trim()) {
+      newErrors.upi_reference_id = 'UPI reference ID is required';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -97,16 +108,30 @@ function PaymentModal({ isOpen, onClose, onSubmit, customers = [], loading = fal
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
             <select
-              name="payment_method"
-              value={formData.payment_method}
+              name="payment_source"
+              value={formData.payment_source}
               onChange={handleChange}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="cash">Cash</option>
-              <option value="online">Online</option>
-              <option value="other">Other</option>
+              <option value="upi_qr">UPI QR</option>
+              <option value="razorpay">Razorpay / Card</option>
+              <option value="bank_transfer">Bank Transfer</option>
             </select>
           </div>
+
+          {formData.payment_source === 'upi_qr' && (
+            <FormInput
+              label="UPI Reference ID"
+              name="upi_reference_id"
+              type="text"
+              maxLength="100"
+              value={formData.upi_reference_id}
+              onChange={handleChange}
+              error={errors.upi_reference_id}
+              required
+            />
+          )}
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>

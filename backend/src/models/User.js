@@ -28,6 +28,12 @@ const User = sequelize.define('User', {
     type: DataTypes.BOOLEAN,
     defaultValue: true
   },
+  admin_role: {
+    type: DataTypes.ENUM('super_admin', 'operations', 'finance', 'support'),
+    allowNull: true
+  },
+  email_verified: { type: DataTypes.BOOLEAN, defaultValue: false },
+  mobile_verified: { type: DataTypes.BOOLEAN, defaultValue: false },
   created_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW

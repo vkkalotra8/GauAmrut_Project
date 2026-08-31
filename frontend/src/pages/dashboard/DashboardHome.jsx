@@ -48,14 +48,14 @@ function DashboardHome() {
         dashboardRes,
         todayRes,
         paymentSummaryRes,
-        outstandingRes,
+        allPaymentsRes,
         allCustomerReportsRes,
         weeklyRecordsRes
       ] = await Promise.all([
         milkmanApi.getDashboard(user.milkman_id),
         recordsApi.getTodayRecords(user.milkman_id),
-        paymentsApi.getSummary(user.milkman_id, { month, year }),
-        paymentsApi.getOutstanding(user.milkman_id, { month, year }),
+        paymentsApi.getSummary(user.milkman_id),
+        paymentsApi.getPayments(user.milkman_id, { limit: 500 }),
         reportsApi.getAllCustomerReports(user.milkman_id, { month, year }),
         Promise.all(
           weekDates.map((d) =>
@@ -67,7 +67,6 @@ function DashboardHome() {
       const dashboardData = dashboardRes?.data || {};
       const todayRecords = todayRes?.data?.records || [];
       const paymentSummary = paymentSummaryRes?.data || {};
-      const outstandingData = outstandingRes?.data || {};
       const customerReports = allCustomerReportsRes?.data?.reports || [];
 
       const todayCollection = todayRecords.reduce(
@@ -89,14 +88,15 @@ function DashboardHome() {
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 5);
 
-      const pendingRows = (outstandingData?.payments || []).slice(0, 5).map((payment) => ({
-        id: payment.id,
-        name: payment?.Customer?.full_name || 'Unknown',
-        amount: Math.max(
-          0,
-          Number(payment.total_amount || 0) - Number(payment.paid_amount || 0)
-        )
-      }));
+      const pendingRows = (allPaymentsRes.data || [])
+        .map((payment) => ({
+          id: payment.id,
+          name: payment?.Customer?.full_name || 'Unknown',
+          amount: Math.max(0, Number(payment.total_amount || 0) - Number(payment.paid_amount || 0))
+        }))
+        .filter((p) => p.amount > 0)
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 5);
 
       const weekly = weeklyRecordsRes.map((res, idx) => {
         const d = weekDates[idx];
@@ -111,7 +111,9 @@ function DashboardHome() {
       setStats({
         totalCustomers: dashboardData.active_customers || dashboardData.total_customers || 0,
         totalMilkCollected: Number(totalMilkCollected.toFixed(2)),
-        outstandingPayments: Number(outstandingData.total_outstanding || paymentSummary.pending_amount || 0),
+        outstandingPayments: Number(
+          paymentSummary.pending_amount ?? paymentSummary.pendingAmount ?? 0
+        ),
         todayCollection: Number(todayCollection.toFixed(2)),
         dailyTarget: Math.max(50, Math.ceil(todayCollection * 1.2))
       });
@@ -197,7 +199,12 @@ function DashboardHome() {
       <div className="stats-grid">
         <StatCard title="Total Customers" value={stats.totalCustomers} icon={<Users size={18} />} color="blue" />
         <StatCard title="Milk Collected (This Month)" value={`${stats.totalMilkCollected} L`} icon={<Milk size={18} />} color="green" />
-        <StatCard title="Outstanding Payments" value={`Rs ${stats.outstandingPayments.toLocaleString()}`} icon={<DollarSign size={18} />} color="amber" />
+        <StatCard
+          title="Outstanding (All Months)"
+          value={`Rs ${stats.outstandingPayments.toLocaleString()}`}
+          icon={<DollarSign size={18} />}
+          color="amber"
+        />
         <StatCard
           title="Daily Target Progress"
           value={`${Math.round((stats.todayCollection / (stats.dailyTarget || 1)) * 100)}%`}
@@ -235,7 +242,7 @@ function DashboardHome() {
         </SurfaceCard>
 
         <SurfaceCard hover>
-          <h3 className="mb-4 text-lg font-semibold text-slate-950">Pending Payments</h3>
+          <h3 className="mb-4 text-lg font-semibold text-slate-950">Largest Balances Due</h3>
           <div className="space-y-3">
             {pendingPayments.length ? pendingPayments.map((payment) => (
               <div key={payment.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">

@@ -9,9 +9,8 @@
 - [ ] Node.js version 18+ installed
 - [ ] Frontend running on `http://localhost:5173`
 - [ ] Backend running on `http://localhost:5000` (if testing API integration)
-- [ ] Admin test credentials available:
-  - Email: `gauamrut.official@gmail.com`
-  - Password: `Har@2007`
+- [ ] Admin credentials provisioned securely with `npm run admin:ensure`
+- [ ] `ADMIN_EMAIL` and `ADMIN_PASSWORD` supplied only as temporary environment variables
 
 ### File Verification
 - [ ] All 11 files created successfully

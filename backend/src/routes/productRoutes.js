@@ -5,7 +5,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { authenticate, authorize, enforceMilkmanAccess } = require('../middleware/auth');
+const { authenticate, authorize, enforceMilkmanAccess, enforceMilkmanCustomerAccess } = require('../middleware/auth');
 const productController = require('../controllers/productController');
 
 // All product routes require authentication and milkman role
@@ -45,14 +45,14 @@ router.get('/milkmen/:milkman_id/orders', productController.getProductOrders);
  * GET /api/products/milkmen/:milkman_id/customers/:customer_id/orders
  * Get product orders for a specific customer
  */
-router.get('/milkmen/:milkman_id/customers/:customer_id/orders', productController.getCustomerProductOrders);
+router.get('/milkmen/:milkman_id/customers/:customer_id/orders', enforceMilkmanCustomerAccess(), productController.getCustomerProductOrders);
 
 /**
  * POST /api/products/milkmen/:milkman_id/customers/:customer_id/orders
  * Create product order
  * Body: { product_id, quantity, delivery_date? }
  */
-router.post('/milkmen/:milkman_id/customers/:customer_id/orders', productController.createProductOrder);
+router.post('/milkmen/:milkman_id/customers/:customer_id/orders', enforceMilkmanCustomerAccess(), productController.createProductOrder);
 
 /**
  * PUT /api/products/milkmen/:milkman_id/orders/:order_id

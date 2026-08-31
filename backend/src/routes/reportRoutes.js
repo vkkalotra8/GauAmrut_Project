@@ -6,7 +6,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { authenticate, authorize, enforceMilkmanAccess } = require('../middleware/auth');
+const { authenticate, authorize, enforceMilkmanAccess, enforceMilkmanCustomerAccess } = require('../middleware/auth');
 const reportController = require('../controllers/reportController');
 
 /**
@@ -29,7 +29,7 @@ router.get('/milkmen/:milkman_id/summary', reportController.getMonthlySummaryRep
  * Generate monthly report for a specific customer
  * Query: ?month=1-12&year=2024
  */
-router.get('/milkmen/:milkman_id/customers/:customer_id', reportController.getCustomerMonthlyReport);
+router.get('/milkmen/:milkman_id/customers/:customer_id', enforceMilkmanCustomerAccess(), reportController.getCustomerMonthlyReport);
 
 /**
  * GET /api/reports/milkmen/:milkman_id/all-customers
@@ -43,7 +43,7 @@ router.get('/milkmen/:milkman_id/all-customers', reportController.getAllCustomer
  * Generate payment history report for a customer
  * Query: ?limit=12 (number of months)
  */
-router.get('/milkmen/:milkman_id/payment-history/:customer_id', reportController.getPaymentHistoryReport);
+router.get('/milkmen/:milkman_id/payment-history/:customer_id', enforceMilkmanCustomerAccess(), reportController.getPaymentHistoryReport);
 
 /**
  * GET /api/reports/milkmen/:milkman_id/product-sales

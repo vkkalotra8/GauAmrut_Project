@@ -63,7 +63,7 @@ describe('FormInput', () => {
     
     const input = screen.getByRole('textbox');
     expect(input).toBeDisabled();
-    expect(input.className).toContain('bg-gray-50');
+    expect(input.className).toContain('bg-slate-100');
     expect(input.className).toContain('cursor-not-allowed');
   });
 

@@ -63,7 +63,8 @@ apiClient.interceptors.response.use(
     return Promise.reject({
       status: error.response?.status || 500,
       message: errorMessage,
-      data: error.response?.data
+      data: error.response?.data,
+      isNetworkError: !error.response
     });
   }
 );
@@ -82,6 +83,7 @@ export const milkmanApi = {
   regenerateCode: (milkmanId) => apiClient.post(`/milkmen/${milkmanId}/regenerate-code`),
   getDashboard: (milkmanId) => apiClient.get(`/milkmen/${milkmanId}/dashboard`),
   getCustomers: (milkmanId, params = {}) => apiClient.get(`/milkmen/${milkmanId}/customers`, { params }),
+  saveCustomerRouteOrder: (milkmanId, data) => apiClient.put(`/milkmen/${milkmanId}/customers/route-order`, data),
   addCustomer: (milkmanId, data) => apiClient.post(`/milkmen/${milkmanId}/customers`, data),
   updateCustomer: (milkmanId, customerId, data) => apiClient.put(`/milkmen/${milkmanId}/customers/${customerId}`, data),
   deactivateCustomer: (milkmanId, customerId) => apiClient.delete(`/milkmen/${milkmanId}/customers/${customerId}`),
@@ -93,6 +95,7 @@ export const milkmanApi = {
 
 export const recordsApi = {
   addRecord: (milkmanId, data) => apiClient.post(`/records/milkmen/${milkmanId}`, data),
+  saveBatch: (milkmanId, data) => apiClient.post(`/records/milkmen/${milkmanId}/batch`, data),
   getTodayRecords: (milkmanId, params = {}) => apiClient.get(`/records/milkmen/${milkmanId}/today`, { params }),
   getByDate: (milkmanId, params = {}) => apiClient.get(`/records/milkmen/${milkmanId}/by-date`, { params }),
   getCustomerRecords: (milkmanId, customerId, params = {}) => apiClient.get(`/records/milkmen/${milkmanId}/customers/${customerId}`, { params }),
@@ -107,6 +110,9 @@ export const paymentsApi = {
   recordPayment: (milkmanId, data) => apiClient.post(`/payments/milkmen/${milkmanId}`, data),
   updatePayment: (milkmanId, paymentId, data) => apiClient.put(`/payments/milkmen/${milkmanId}/${paymentId}`, data),
   deletePayment: (milkmanId, paymentId) => apiClient.delete(`/payments/milkmen/${milkmanId}/${paymentId}`),
+  getPaymentRequests: (milkmanId, params = {}) => apiClient.get(`/payments/milkmen/${milkmanId}/requests`, { params }),
+  reviewPaymentRequest: (milkmanId, requestId, data) =>
+    apiClient.patch(`/payments/milkmen/${milkmanId}/requests/${requestId}`, data),
   getSummary: (milkmanId, params = {}) => apiClient.get(`/payments/milkmen/${milkmanId}/summary`, { params }),
   getOutstanding: (milkmanId, params = {}) => apiClient.get(`/payments/milkmen/${milkmanId}/outstanding`, { params })
 };
@@ -142,7 +148,24 @@ export const reportsApi = {
 export const customerApi = {
   getDashboard: (customerId) => apiClient.get(`/customers/${customerId}/dashboard`),
   getRecords: (customerId, params = {}) => apiClient.get(`/customers/${customerId}/records`, { params }),
+  exportRecordsPdf: (customerId, params = {}) => apiClient.get(`/customers/${customerId}/records/export-pdf`, {
+    params,
+    responseType: 'blob'
+  }),
+  exportRecordsCsv: (customerId, params = {}) => apiClient.get(`/customers/${customerId}/records/export-csv`, {
+    params,
+    responseType: 'blob'
+  }),
   getPayments: (customerId, params = {}) => apiClient.get(`/customers/${customerId}/payments`, { params }),
+  getPaymentRequests: (customerId) => apiClient.get(`/customers/${customerId}/payments/requests`),
+  submitOnlinePayment: (customerId, data) => apiClient.post(`/customers/${customerId}/payments/online-pay`, data),
+  submitCashPayment: (customerId, data) => apiClient.post(`/customers/${customerId}/payments/cash-request`, data),
+  exportPaymentInvoice: (customerId) => apiClient.get(`/customers/${customerId}/payments/export-invoice`, {
+    responseType: 'blob'
+  }),
+  exportPaymentStatement: (customerId) => apiClient.get(`/customers/${customerId}/payments/export-statement`, {
+    responseType: 'blob'
+  }),
   getProducts: (customerId) => apiClient.get(`/customers/${customerId}/products`),
   getOrders: (customerId, params = {}) => apiClient.get(`/customers/${customerId}/orders`, { params }),
   createOrder: (customerId, data) => apiClient.post(`/customers/${customerId}/orders`, data),
@@ -151,9 +174,11 @@ export const customerApi = {
   createDispute: (customerId, data) => apiClient.post(`/customers/${customerId}/disputes`, data),
   replyToDispute: (customerId, disputeId, data) => apiClient.patch(`/customers/${customerId}/disputes/${disputeId}/reply`, data),
   getProfile: (customerId) => apiClient.get(`/customers/${customerId}/profile`),
-  updateProfile: (customerId, data) => apiClient.put(`/customers/${customerId}/profile`, data)
+  updateProfile: (customerId, data) => apiClient.put(`/customers/${customerId}/profile`, data),
+  getDeliveryAdjustments: (customerId) => apiClient.get(`/customers/${customerId}/delivery-adjustments`),
+  createDeliveryAdjustment: (customerId, data) => apiClient.post(`/customers/${customerId}/delivery-adjustments`, data),
+  cancelDeliveryAdjustment: (customerId, adjustmentId) => apiClient.patch(`/customers/${customerId}/delivery-adjustments/${adjustmentId}/cancel`)
 };
-
 export const notificationsApi = {
   list: (params = {}) => apiClient.get('/notifications', { params }),
   markRead: (notificationId) => apiClient.patch(`/notifications/${notificationId}/read`),
@@ -163,11 +188,23 @@ export const notificationsApi = {
 export const adminApi = {
   getDashboard: () => apiClient.get('/admin/dashboard'),
   getUsers: (params = {}) => apiClient.get('/admin/users', { params }),
+  updateUserLifecycle: (userId, data) => apiClient.patch(`/admin/users/${userId}/lifecycle`, data),
   getPayments: (params = {}) => apiClient.get('/admin/payments', { params }),
+  getOperations: (params = {}) => apiClient.get('/admin/operations', { params }),
+  getPaymentRequests: (params = {}) => apiClient.get('/admin/payment-requests', { params }),
   getProducts: (params = {}) => apiClient.get('/admin/products', { params }),
+  updateProductAvailability: (productId, data) => apiClient.patch(`/admin/products/${productId}/availability`, data),
+  getOrders: (params = {}) => apiClient.get('/admin/orders', { params }),
   getDisputes: (params = {}) => apiClient.get('/admin/disputes', { params }),
+  updateDispute: (disputeId, data) => apiClient.patch(`/admin/disputes/${disputeId}`, data),
   getActivityLogs: (params = {}) => apiClient.get('/admin/activity-logs', { params }),
-  getAnalytics: () => apiClient.get('/admin/analytics')
+  getAnalytics: () => apiClient.get('/admin/analytics'),
+  getSettings: () => apiClient.get('/admin/settings'),
+  saveSettingsSection: (section, data) => apiClient.put(`/admin/settings/${section}`, data),
+  resetSettingsSection: (section) => apiClient.post(`/admin/settings/${section}/reset`),
+  runBackup: () => apiClient.post('/admin/settings/backup/run'),
+  getAccessControl: () => apiClient.get('/admin/access-control'),
+  updateAdminRole: (adminId, data) => apiClient.patch(`/admin/access-control/${adminId}`, data)
 };
 
 export default apiClient;

@@ -20,6 +20,7 @@ function ProfilePage() {
     email: '',
     mobile_number: '',
     business_name: '',
+    upi_id: '',
     milkman_code: '',
     is_verified: false,
     subscription_status: '',
@@ -39,6 +40,7 @@ function ProfilePage() {
         email: profile.email || '',
         mobile_number: profile.mobile_number || '',
         business_name: profile.business_name || '',
+        upi_id: profile.upi_id || '',
         milkman_code: profile.milkman_code || '',
         is_verified: Boolean(profile.is_verified),
         subscription_status: profile.subscription_status || '',
@@ -64,6 +66,9 @@ function ProfilePage() {
       newErrors.mobile_number = 'Invalid 10-digit mobile number';
     }
     if (!formData.business_name.trim()) newErrors.business_name = 'Business name is required';
+    if (formData.upi_id && !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(formData.upi_id.trim())) {
+      newErrors.upi_id = 'Enter a valid UPI ID, for example name@bank';
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -86,13 +91,15 @@ function ProfilePage() {
       await milkmanApi.updateProfile(user.milkman_id, {
         full_name: formData.full_name,
         mobile_number: formData.mobile_number,
-        business_name: formData.business_name
+        business_name: formData.business_name,
+        upi_id: formData.upi_id
       });
 
       dispatch(updateUser({
         full_name: formData.full_name,
         mobile_number: formData.mobile_number,
-        business_name: formData.business_name
+        business_name: formData.business_name,
+        upi_id: formData.upi_id
       }));
 
       setMessage('Profile updated successfully');
@@ -165,6 +172,10 @@ function ProfilePage() {
               <p className="font-medium text-gray-900">{formData.business_name}</p>
             </div>
             <div>
+              <p className="text-sm text-gray-600 mb-1">UPI ID</p>
+              <p className="font-medium text-gray-900">{formData.upi_id || 'Not configured'}</p>
+            </div>
+            <div>
               <p className="text-sm text-gray-600 mb-1">Milkman Code</p>
               <div className="flex items-center gap-2">
                 <p className="font-medium text-gray-900">{formData.milkman_code || '-'}</p>
@@ -220,6 +231,14 @@ function ProfilePage() {
               onChange={handleChange}
               error={errors.business_name}
               required
+            />
+            <FormInput
+              label="UPI ID"
+              name="upi_id"
+              value={formData.upi_id}
+              onChange={handleChange}
+              error={errors.upi_id}
+              placeholder="yourname@bank"
             />
             <div className="flex gap-3 pt-4">
               <button

@@ -4,6 +4,9 @@ const Joi = require('joi');
  * Milkman Registration Validation Schema
  */
 const milkmanRegisterSchema = Joi.object({
+  challenge_id: Joi.string().guid().required(),
+  email_otp: Joi.string().length(6).pattern(/^\d+$/).required(),
+  whatsapp_otp: Joi.string().length(6).pattern(/^\d+$/).allow('', null).optional(),
   full_name: Joi.string().required().trim().messages({
     'string.required': 'Full name is required'
   }),
@@ -28,6 +31,9 @@ const milkmanRegisterSchema = Joi.object({
  * Customer Registration Validation Schema
  */
 const customerRegisterSchema = Joi.object({
+  challenge_id: Joi.string().guid().required(),
+  email_otp: Joi.string().length(6).pattern(/^\d+$/).required(),
+  whatsapp_otp: Joi.string().length(6).pattern(/^\d+$/).allow('', null).optional(),
   full_name: Joi.string().required().trim().messages({
     'string.required': 'Full name is required'
   }),
@@ -46,7 +52,8 @@ const customerRegisterSchema = Joi.object({
   milkman_code: Joi.string().required().trim().uppercase().messages({
     'string.required': 'Milkman code is required'
   }),
-  start_date: Joi.date().optional()
+  start_date: Joi.date().optional(),
+  preferred_language: Joi.string().valid('en', 'hi', 'gu').default('en')
 });
 
 /**
@@ -60,6 +67,11 @@ const loginSchema = Joi.object({
   password: Joi.string().required().messages({
     'string.required': 'Password is required'
   })
+});
+
+const registrationOtpSchema = Joi.object({
+  email: Joi.string().email().required().lowercase(),
+  mobile_number: Joi.string().required().regex(/^[0-9]{10}$/)
 });
 
 /**
@@ -80,7 +92,7 @@ const validateRequest = (schema) => {
 
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
+        message: errors[0]?.message || 'Validation failed',
         errors
       });
     }
@@ -94,5 +106,6 @@ module.exports = {
   milkmanRegisterSchema,
   customerRegisterSchema,
   loginSchema,
+  registrationOtpSchema,
   validateRequest
 };

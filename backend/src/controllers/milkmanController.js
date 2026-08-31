@@ -3,6 +3,7 @@ const {
   updateMilkmanProfile,
   regenerateMilkmanCode,
   getMilkmanCustomers,
+  updateCustomerRouteOrder,
   addCustomer,
   updateCustomer,
   deactivateCustomer,
@@ -49,7 +50,7 @@ const getProfile = async (req, res) => {
 const updateProfile = async (req, res) => {
   try {
     const milkmanId = req.params.id;
-    const { full_name, mobile_number, business_name } = req.body;
+    const { full_name, mobile_number, business_name, upi_id } = req.body;
 
     // Verify user is updating their own profile
     if (req.user.milkman_id !== parseInt(milkmanId)) {
@@ -62,7 +63,8 @@ const updateProfile = async (req, res) => {
     const result = await updateMilkmanProfile(milkmanId, {
       full_name,
       mobile_number,
-      business_name
+      business_name,
+      upi_id
     });
 
     res.status(200).json({
@@ -114,7 +116,7 @@ const regenerateCode = async (req, res) => {
 const getCustomers = async (req, res) => {
   try {
     const milkmanId = req.params.id;
-    const { status } = req.query;
+    const { status, shift, date } = req.query;
 
     // Verify user is accessing their own customers
     if (req.user.milkman_id !== parseInt(milkmanId)) {
@@ -124,7 +126,7 @@ const getCustomers = async (req, res) => {
       });
     }
 
-    const customers = await getMilkmanCustomers(milkmanId, { status });
+    const customers = await getMilkmanCustomers(milkmanId, { status, shift, date });
 
     res.status(200).json({
       success: true,
@@ -142,13 +144,39 @@ const getCustomers = async (req, res) => {
   }
 };
 
+const saveCustomerRouteOrder = async (req, res) => {
+  try {
+    const milkmanId = Number.parseInt(req.params.id, 10);
+    const { shift, customer_ids } = req.body || {};
+    if (!Array.isArray(customer_ids) || customer_ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'customer_ids must be a non-empty array' });
+    }
+
+    const result = await updateCustomerRouteOrder(milkmanId, shift, customer_ids);
+    return res.status(200).json({
+      success: true,
+      message: `${shift} delivery route saved successfully`,
+      data: result
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || ERROR_MESSAGES.INTERNAL_SERVER_ERROR
+    });
+  }
+};
+
 /**
  * Add New Customer Controller
  */
 const addNewCustomer = async (req, res) => {
   try {
     const milkmanId = req.params.id;
-    const { full_name, mobile_number, address, start_date, cow_rate, buffalo_rate } = req.body;
+    const {
+      full_name, mobile_number, address, start_date, cow_rate, buffalo_rate,
+      default_morning_cow_qty, default_morning_buffalo_qty,
+      default_evening_cow_qty, default_evening_buffalo_qty
+    } = req.body;
 
     // Verify user is adding to their own account
     if (req.user.milkman_id !== parseInt(milkmanId)) {
@@ -178,7 +206,11 @@ const addNewCustomer = async (req, res) => {
       address,
       start_date,
       cow_rate,
-      buffalo_rate
+      buffalo_rate,
+      default_morning_cow_qty,
+      default_morning_buffalo_qty,
+      default_evening_cow_qty,
+      default_evening_buffalo_qty
     });
 
     res.status(201).json({
@@ -201,7 +233,11 @@ const updateCustomerInfo = async (req, res) => {
   try {
     const milkmanId = req.params.id;
     const customerId = req.params.customer_id;
-    const { full_name, mobile_number, address, cow_rate, buffalo_rate } = req.body;
+    const {
+      full_name, mobile_number, address, cow_rate, buffalo_rate,
+      default_morning_cow_qty, default_morning_buffalo_qty,
+      default_evening_cow_qty, default_evening_buffalo_qty
+    } = req.body;
 
     // Verify user is updating their own customer
     if (req.user.milkman_id !== parseInt(milkmanId)) {
@@ -216,7 +252,11 @@ const updateCustomerInfo = async (req, res) => {
       mobile_number,
       address,
       cow_rate,
-      buffalo_rate
+      buffalo_rate,
+      default_morning_cow_qty,
+      default_morning_buffalo_qty,
+      default_evening_cow_qty,
+      default_evening_buffalo_qty
     });
 
     res.status(200).json({
@@ -361,7 +401,7 @@ const getDashboardStats = async (req, res) => {
 const getDisputesForMilkman = async (req, res) => {
   try {
     const milkmanId = req.params.id;
-    const { status } = req.query;
+    const { status, shift, date } = req.query;
     const tokenMilkmanId = Number.parseInt(req.user.milkman_id, 10);
     const requestedMilkmanId = Number.parseInt(milkmanId, 10);
 
@@ -477,6 +517,7 @@ module.exports = {
   updateProfile,
   regenerateCode,
   getCustomers,
+  saveCustomerRouteOrder,
   addNewCustomer,
   updateCustomerInfo,
   deactivateCustomerAccount,

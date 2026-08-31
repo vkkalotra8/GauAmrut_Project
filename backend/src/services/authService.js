@@ -1,14 +1,20 @@
 const { User, Milkman, Customer } = require('../models');
 const { hashPassword, comparePassword, generateToken, generateMilkmanCode } = require('../utils/helpers');
 const { ERROR_MESSAGES, SUCCESS_MESSAGES, USER_ROLES } = require('../config/constants');
+const { normalizeAdminRole, getAdminPermissions } = require('../config/adminPermissions');
+const { getRuntimeSettings } = require('./adminSettingsService');
 
 /**
  * Register User (Base function for all roles)
  */
-const registerUser = async (email, password, role) => {
+const registerUser = async (email, password, role, verification = {}, options = {}) => {
   try {
+    const minimumLength = Number(getRuntimeSettings().security.passwordMinLength || 8);
+    if (String(password || '').length < minimumLength) {
+      throw { statusCode: 400, message: `Password must be at least ${minimumLength} characters long` };
+    }
     // Check if user already exists
-    const existingUser = await User.findOne({ where: { email } });
+    const existingUser = await User.findOne({ where: { email }, transaction: options.transaction });
     if (existingUser) {
       throw {
         statusCode: 409,
@@ -24,8 +30,10 @@ const registerUser = async (email, password, role) => {
       email,
       password_hash: passwordHash,
       role,
-      is_active: true
-    });
+      is_active: true,
+      email_verified: verification.emailVerified === true,
+      mobile_verified: verification.mobileVerified === true
+    }, { transaction: options.transaction });
 
     return user;
   } catch (error) {
@@ -90,6 +98,13 @@ const loginUser = async (email, password) => {
         full_name: customer.full_name,
         milkman_id: customer.milkman_id
       };
+    } else if (user.role === USER_ROLES.ADMIN) {
+      const adminRole = normalizeAdminRole(user.admin_role || 'super_admin');
+      userData = {
+        ...userData,
+        admin_role: adminRole,
+        permissions: getAdminPermissions(adminRole)
+      };
     }
 
     // Generate JWT token with role-specific identifiers for tenant isolation middleware
@@ -108,6 +123,10 @@ const loginUser = async (email, password) => {
       tokenPayload.milkman_id = userData.milkman_id;
     }
 
+    if (userData.admin_role) {
+      tokenPayload.admin_role = userData.admin_role;
+    }
+
     const token = generateToken(tokenPayload);
 
     return {
@@ -122,10 +141,10 @@ const loginUser = async (email, password) => {
 /**
  * Register Milkman
  */
-const registerMilkman = async (fullName, mobileNumber, email, password, businessName) => {
+const registerMilkman = async (fullName, mobileNumber, email, password, businessName, verification) => {
   try {
     // Create user
-    const user = await registerUser(email, password, USER_ROLES.MILKMAN);
+    const user = await registerUser(email, password, USER_ROLES.MILKMAN, verification);
 
     // Generate unique milkman code
     let milkmanCode;
@@ -184,7 +203,7 @@ const registerMilkman = async (fullName, mobileNumber, email, password, business
 /**
  * Register Customer using Milkman Code
  */
-const registerCustomer = async (fullName, mobileNumber, email, password, milkmanCode, startDate) => {
+const registerCustomer = async (fullName, mobileNumber, email, password, milkmanCode, startDate, preferredLanguage, verification) => {
   try {
     // Validate milkman code
     const milkman = await Milkman.findOne({ where: { milkman_code: milkmanCode } });
@@ -195,17 +214,60 @@ const registerCustomer = async (fullName, mobileNumber, email, password, milkman
       };
     }
 
-    // Create user
-    const user = await registerUser(email, password, USER_ROLES.CUSTOMER);
+    const normalizeMobile = (value) => String(value || '').replace(/\D/g, '').slice(-10);
+    const { user, customer, linkedExistingCustomer } = await Customer.sequelize.transaction(async (transaction) => {
+      const createdUser = await registerUser(
+        email,
+        password,
+        USER_ROLES.CUSTOMER,
+        verification,
+        { transaction }
+      );
+      const milkmanCustomers = await Customer.findAll({
+        where: { milkman_id: milkman.id, is_removed: false },
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      const matches = milkmanCustomers.filter(
+        (candidate) => normalizeMobile(candidate.mobile_number) === normalizeMobile(mobileNumber)
+      );
 
-    // Create customer record
-    const customer = await Customer.create({
-      user_id: user.id,
-      milkman_id: milkman.id,
-      full_name: fullName,
-      mobile_number: mobileNumber,
-      start_date: startDate || new Date(),
-      is_active: true
+      if (matches.length > 1) {
+        throw {
+          statusCode: 409,
+          message: 'More than one unclaimed customer uses this mobile number. Ask your milkman to correct the duplicate profiles.'
+        };
+      }
+      if (matches.length === 1) {
+        if (matches[0].user_id) {
+          throw {
+            statusCode: 409,
+            message: 'This customer history is already connected to a GauAmrut account.'
+          };
+        }
+        if (verification?.mobileVerified !== true) {
+          throw {
+            statusCode: 403,
+            message: 'WhatsApp mobile verification is required to claim your existing customer history.'
+          };
+        }
+        await matches[0].update({
+          user_id: createdUser.id,
+          preferred_language: preferredLanguage || matches[0].preferred_language || 'en'
+        }, { transaction });
+        return { user: createdUser, customer: matches[0], linkedExistingCustomer: true };
+      }
+
+      const createdCustomer = await Customer.create({
+        user_id: createdUser.id,
+        milkman_id: milkman.id,
+        full_name: fullName,
+        mobile_number: mobileNumber,
+        preferred_language: preferredLanguage || 'en',
+        start_date: startDate || new Date(),
+        is_active: true
+      }, { transaction });
+      return { user: createdUser, customer: createdCustomer, linkedExistingCustomer: false };
     });
 
     const token = generateToken({
@@ -225,16 +287,16 @@ const registerCustomer = async (fullName, mobileNumber, email, password, milkman
         full_name: customer.full_name,
         milkman_id: milkman.id,
         milkman_business_name: milkman.business_name,
-        mobile_number: customer.mobile_number
+        mobile_number: customer.mobile_number,
+        preferred_language: customer.preferred_language
       },
       token,
-      message: `Successfully connected to ${milkman.business_name}`
+      linked_existing_customer: linkedExistingCustomer,
+      message: linkedExistingCustomer
+        ? `Account connected to your existing records at ${milkman.business_name}`
+        : `Successfully connected to ${milkman.business_name}`
     };
   } catch (error) {
-    // Cleanup user if customer creation fails
-    if (error.statusCode !== 409 && error.statusCode !== 404) {
-      await User.destroy({ where: { email } });
-    }
     throw error;
   }
 };

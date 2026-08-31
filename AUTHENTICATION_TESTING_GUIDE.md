@@ -17,11 +17,10 @@ Create a `.env` file in the backend directory:
 DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
-DB_PASSWORD=2681
+DB_PASSWORD=your_local_database_password
 DB_NAME=gauamrut
 
-JWT_SECRET=your_jwt_secret_key_change_this_in_production
-JWT_EXPIRATION=7d
+JWT_SECRET=generate_a_unique_random_secret_of_at_least_32_characters
 
 NODE_ENV=development
 PORT=5000

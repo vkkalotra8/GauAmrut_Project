@@ -1,0 +1,62 @@
+Production Readiness Review
+Current verdict: Not ready for public production deployment.
+Critical
+1. The documented Docker deployment cannot build.
+   Compose references backend/Dockerfile and frontend/Dockerfile, but neither file exists. Both deployment scripts therefore fail at docker compose up --build.
+   [docker-compose.yml](D:\\DDesktop\\GauAmrut_Project\\docker-compose.yml)
+2. The “Run Backup” control does not create a backup.
+   It only changes the lastBackup timestamp in a JSON file. This creates dangerous false confidence and provides no recovery path after corruption or data loss.
+   [adminSettingsService.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\services\\adminSettingsService.js)
+3. Payment approval is not atomic with ledger posting.
+   The request becomes processing, the ledger commits separately, and only afterward is the request marked approved. A crash between those operations leaves a posted payment stuck in processing; retry/recovery is unavailable and manual correction could double-post it.
+   [paymentRequestService.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\services\\paymentRequestService.js)
+4. Admin settings present controls that do not affect the running system.
+   Session timeout, login attempts, 2FA, payment gateway settings, notifications, and automatic backups are stored in JSON but never consumed by authentication, payment, notification, or scheduling services.
+   [adminSettingsService.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\services\\adminSettingsService.js)
+High
+5. Production CORS permits any website using port 3000.
+   An attacker-controlled origin such as https://malicious.example:3000 is accepted by both HTTP and Socket.IO. Production must use an exact allowlist.
+   [app.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\app.js)
+   [socket.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\realtime\\socket.js)
+6. Deployment secrets and networking defaults are unsafe.
+   The example contains a database password, compose defaults to weak credentials, exposes MySQL publicly, and publishes the backend directly. Rotate the database password if it was ever used.
+   [.env.example](D:\\DDesktop\\GauAmrut_Project\\backend\\.env.example)
+   [docker-compose.yml](D:\\DDesktop\\GauAmrut_Project\\docker-compose.yml)
+7. SMTP is misconfigured in Docker.
+   Compose supplies SMTP_PASSWORD, while the backend reads SMTP_PASS. Registration requires email delivery, so production registration will fail even when the documented variable is configured.
+   [docker-compose.yml](D:\\DDesktop\\GauAmrut_Project\\docker-compose.yml)
+   [notificationChannels.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\services\\notificationChannels.js)
+8. The automated release gate is broken.
+   Frontend result: 27 failed tests and 2 suites unable to load. Failures include outdated OTP/auth expectations, invalid JSX in useAuth.test.js, and a broken Axios mock.
+   [useAuth.test.js](D:\\DDesktop\\GauAmrut_Project\\frontend\\src\\hooks\\useAuth.test.js)
+   [api.test.js](D:\\DDesktop\\GauAmrut_Project\\frontend\\src\\services\\api.test.js)
+9. Backend tests target and mutate the currently running database.
+   They call http://localhost:5000, register users, and create operational records instead of using an isolated test database. I did not run them against live project data.
+   [api.test.js](D:\\DDesktop\\GauAmrut_Project\\backend\\__tests__\\api.test.js)
+10. Database DDL runs on every application startup.
+    Production runtime credentials require schema-altering permissions, and a partially completed compatibility migration can prevent startup. These changes need versioned migrations executed separately from serving traffic.
+    [app.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\app.js)
+    [database.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\config\\database.js)
+Medium
+11. Global API rate limiting is disabled by default, while request bodies allow 50 MB. This increases brute-force and denial-of-service exposure outside authentication routes.
+    [app.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\app.js)
+    [.env.example](D:\\DDesktop\\GauAmrut_Project\\backend\\.env.example)
+12. Tenant mismatches are silently rewritten.
+    Cross-tenant or malformed identifiers should return 403/400 and be audited. Rewriting hides suspicious requests and makes authorization behavior ambiguous.
+    [auth.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\middleware\\auth.js)
+13. Demo credentials are displayed on the live login screen.
+    Remove them from production builds, especially if equivalent seeded accounts exist in any environment.
+    [LoginPage.jsx](D:\\DDesktop\\GauAmrut_Project\\frontend\\src\\pages\\auth\\LoginPage.jsx)
+14. Admin settings and secrets use a local JSON file.
+    This is unsuitable for multiple replicas, is lost with an ephemeral container filesystem, has no concurrency control, and can store gateway secrets in plaintext.
+    [adminSettingsService.js](D:\\DDesktop\\GauAmrut_Project\\backend\\src\\services\\adminSettingsService.js)
+15. Production assets are oversized.
+    The build succeeds, but the main JavaScript chunk is approximately 717 KB minified. Admin and role-specific pages should be route-lazy-loaded.
+Positive Checks
+- Backend and frontend production dependency audits report zero known vulnerabilities.
+- Frontend production compilation succeeds.
+- JWT secrets are mandatory rather than silently defaulted.
+- Admin permissions are rechecked against the database.
+- Payment submissions now require verification and duplicate references are guarded.
+- Existing idempotency support covers batch deliveries and direct payment recording.
+The first remediation batch should address findings 1–5, followed immediately by isolated tests and deployment hardening.

@@ -8,7 +8,11 @@ function CustomerModal({ isOpen, onClose, onSubmit, customer = null, loading = f
     mobile_number: '',
     address: '',
     cow_rate: '',
-    buffalo_rate: ''
+    buffalo_rate: '',
+    default_morning_cow_qty: '',
+    default_morning_buffalo_qty: '',
+    default_evening_cow_qty: '',
+    default_evening_buffalo_qty: ''
   });
   const [errors, setErrors] = useState({});
 
@@ -19,7 +23,11 @@ function CustomerModal({ isOpen, onClose, onSubmit, customer = null, loading = f
         mobile_number: customer.mobile_number || '',
         address: customer.address || '',
         cow_rate: customer.cow_rate || '',
-        buffalo_rate: customer.buffalo_rate || ''
+        buffalo_rate: customer.buffalo_rate || '',
+        default_morning_cow_qty: customer.default_morning_cow_qty || '',
+        default_morning_buffalo_qty: customer.default_morning_buffalo_qty || '',
+        default_evening_cow_qty: customer.default_evening_cow_qty || '',
+        default_evening_buffalo_qty: customer.default_evening_buffalo_qty || ''
       });
     } else {
       setFormData({
@@ -27,7 +35,11 @@ function CustomerModal({ isOpen, onClose, onSubmit, customer = null, loading = f
         mobile_number: '',
         address: '',
         cow_rate: '',
-        buffalo_rate: ''
+        buffalo_rate: '',
+        default_morning_cow_qty: '',
+        default_morning_buffalo_qty: '',
+        default_evening_cow_qty: '',
+        default_evening_buffalo_qty: ''
       });
     }
     setErrors({});
@@ -57,6 +69,13 @@ function CustomerModal({ isOpen, onClose, onSubmit, customer = null, loading = f
     if (!formData.buffalo_rate || Number(formData.buffalo_rate) <= 0) {
       newErrors.buffalo_rate = 'Valid buffalo rate is required';
     }
+
+    ['default_morning_cow_qty', 'default_morning_buffalo_qty',
+      'default_evening_cow_qty', 'default_evening_buffalo_qty'].forEach((field) => {
+      if (formData[field] !== '' && Number(formData[field]) < 0) {
+        newErrors[field] = 'Quantity cannot be negative';
+      }
+    });
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -142,6 +161,23 @@ function CustomerModal({ isOpen, onClose, onSubmit, customer = null, loading = f
             error={errors.buffalo_rate}
             required
           />
+
+          <div className="border-t border-gray-200 pt-4">
+            <h3 className="text-sm font-semibold text-gray-900">Default Delivery Quantities</h3>
+            <p className="mt-1 text-xs text-gray-500">Used by the quick bulk delivery action.</p>
+            <div className="mt-3 grid grid-cols-2 gap-x-3">
+              {[
+                ['default_morning_cow_qty', 'Morning Cow (L)'],
+                ['default_morning_buffalo_qty', 'Morning Buffalo (L)'],
+                ['default_evening_cow_qty', 'Evening Cow (L)'],
+                ['default_evening_buffalo_qty', 'Evening Buffalo (L)']
+              ].map(([name, label]) => (
+                <FormInput key={name} label={label} name={name} type="number" step="0.25"
+                  min="0" value={formData[name]} onChange={handleChange} error={errors[name]}
+                  placeholder="0" />
+              ))}
+            </div>
+          </div>
 
           <div className="flex gap-3 pt-4">
             <button

@@ -1,14 +1,26 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const {
   login,
   registerAsMilkman,
   registerAsCustomer,
   logout,
-  verifyToken
+  verifyToken,
+  requestOtp
 } = require('../controllers/authController');
 const { authenticate } = require('../middleware/auth');
-const { validateRequest, loginSchema, milkmanRegisterSchema, customerRegisterSchema } = require('../middleware/validation');
+const { validateRequest, loginSchema, milkmanRegisterSchema, customerRegisterSchema, registrationOtpSchema } = require('../middleware/validation');
+
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many verification requests. Please try again later.' }
+});
+
+router.post('/register/request-otp', otpLimiter, validateRequest(registrationOtpSchema), requestOtp);
 
 /**
  * POST /api/auth/login

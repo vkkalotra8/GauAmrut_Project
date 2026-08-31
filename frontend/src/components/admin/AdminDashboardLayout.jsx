@@ -13,7 +13,6 @@ function AdminDashboardLayout({ children, pageTitle = 'Dashboard' }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { logout, user } = useAuth();
   const navigate = useNavigate();
-  const displayedAdminEmail = user?.role === 'admin' ? 'gauamrut.official@gmail.com' : user?.email;
 
   const handleLogout = () => {
     logout();
@@ -38,8 +37,8 @@ function AdminDashboardLayout({ children, pageTitle = 'Dashboard' }) {
           isSidebarCollapsed={sidebarCollapsed}
           onLogout={handleLogout}
           userName={user?.full_name || user?.name || 'Admin'}
-          userEmail={displayedAdminEmail}
-          userRole={user?.role}
+          userEmail={user?.email}
+          userRole={user?.admin_role || user?.role}
           profilePath="/admin/settings"
         />
 

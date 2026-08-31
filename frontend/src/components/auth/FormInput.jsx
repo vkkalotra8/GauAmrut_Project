@@ -13,7 +13,11 @@ function FormInput({
   autoComplete,
   pattern,
   maxLength,
-  minLength
+  minLength,
+  inputMode,
+  min,
+  max,
+  step
 }) {
   return (
     <div className="mb-4">
@@ -36,6 +40,10 @@ function FormInput({
         pattern={pattern}
         maxLength={maxLength}
         minLength={minLength}
+        inputMode={inputMode}
+        min={min}
+        max={max}
+        step={step}
         className={`input-field ${error ? 'border-red-400 focus:border-red-500' : ''} ${disabled ? 'bg-slate-100 cursor-not-allowed' : ''}`}
       />
 

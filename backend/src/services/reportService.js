@@ -3,7 +3,7 @@
  * Handles generation of monthly reports, exports, and payment summaries
  */
 
-const { MilkRecord, Payment, Customer, Milkman, Product, ProductOrder } = require('../models');
+const { MilkRecord, Payment, Customer, Milkman, Product, ProductOrder, User } = require('../models');
 const { Op, fn, col, where } = require('sequelize');
 
 const getMonthRange = (month, year) => {
@@ -29,7 +29,7 @@ exports.generateMonthlyCustomerReport = async (milkmanId, customerId, month, yea
     throw new Error('CUSTOMER_NOT_FOUND');
   }
 
-  const milkman = await Milkman.findByPk(milkmanId);
+  const milkman = await Milkman.findByPk(milkmanId, { include: [{ model: User, attributes: ['email'] }] });
   if (!milkman) {
     throw new Error('MILKMAN_NOT_FOUND');
   }
@@ -61,6 +61,8 @@ exports.generateMonthlyCustomerReport = async (milkmanId, customerId, month, yea
       date: new Date(record.record_date).toLocaleDateString('en-IN'),
       shift: record.shift,
       milkType: record.milk_type,
+      fatPercentage: record.fat_percentage,
+      snf: record.snf,
       quantity: quantity.toFixed(2),
       rate: rate.toFixed(2),
       amount: amount.toFixed(2)
@@ -87,12 +89,24 @@ exports.generateMonthlyCustomerReport = async (milkmanId, customerId, month, yea
       generatedDate: new Date().toLocaleDateString('en-IN'),
       generatedTime: new Date().toLocaleTimeString('en-IN')
     },
+    milkman: {
+      id: milkman.id,
+      business_name: milkman.business_name,
+      full_name: milkman.full_name,
+      mobile_number: milkman.mobile_number,
+      milkman_code: milkman.milkman_code,
+      upi_id: milkman.upi_id,
+      email: milkman.User?.email
+    },
     customer: {
       id: customer.id,
       name: customer.full_name,
       phone: customer.mobile_number,
       address: customer.address || 'N/A',
-      joinDate: customer.start_date ? new Date(customer.start_date).toLocaleDateString('en-IN') : 'N/A'
+      joinDate: customer.start_date ? new Date(customer.start_date).toLocaleDateString('en-IN') : 'N/A',
+      cow_rate: customer.cow_rate,
+      buffalo_rate: customer.buffalo_rate,
+      is_active: customer.is_active
     },
     itemized: {
       totalRecords: itemizedRecords.length,
@@ -154,7 +168,7 @@ exports.generateMonthlyReportsAll = async (milkmanId, month, year) => {
  * Generate summary report for all customers (high-level analytics)
  */
 exports.generateMonthlySummaryReport = async (milkmanId, month, year) => {
-  const milkman = await Milkman.findByPk(milkmanId);
+  const milkman = await Milkman.findByPk(milkmanId, { include: [{ model: User, attributes: ['email'] }] });
   if (!milkman) {
     throw new Error('MILKMAN_NOT_FOUND');
   }
@@ -245,8 +259,12 @@ exports.generateMonthlySummaryReport = async (milkmanId, month, year) => {
     },
     milkman: {
       id: milkmanId,
-      businessName: milkman.business_name,
-      code: milkman.milkman_code
+      business_name: milkman.business_name,
+      full_name: milkman.full_name,
+      mobile_number: milkman.mobile_number,
+      milkman_code: milkman.milkman_code,
+      upi_id: milkman.upi_id,
+      email: milkman.User?.email
     },
     milkStatistics: {
       totalQuantity: parseFloat(milkStats?.totalQuantity || 0).toFixed(2),
@@ -291,7 +309,7 @@ exports.generatePaymentHistoryReport = async (milkmanId, customerId, limit = 12)
     throw new Error('CUSTOMER_NOT_FOUND');
   }
 
-  const milkman = await Milkman.findByPk(milkmanId);
+  const milkman = await Milkman.findByPk(milkmanId, { include: [{ model: User, attributes: ['email'] }] });
   if (!milkman) {
     throw new Error('MILKMAN_NOT_FOUND');
   }
@@ -311,10 +329,24 @@ exports.generatePaymentHistoryReport = async (milkmanId, customerId, limit = 12)
       reportTitle: 'Payment History Report',
       generatedDate: new Date().toLocaleDateString('en-IN')
     },
+    milkman: {
+      id: milkman.id,
+      business_name: milkman.business_name,
+      full_name: milkman.full_name,
+      mobile_number: milkman.mobile_number,
+      milkman_code: milkman.milkman_code,
+      upi_id: milkman.upi_id,
+      email: milkman.User?.email
+    },
     customer: {
       id: customerId,
       name: customer.full_name,
-      phone: customer.mobile_number
+      phone: customer.mobile_number,
+      address: customer.address,
+      joinDate: customer.start_date ? new Date(customer.start_date).toLocaleDateString('en-IN') : 'N/A',
+      cow_rate: customer.cow_rate,
+      buffalo_rate: customer.buffalo_rate,
+      is_active: customer.is_active
     },
     paymentHistory: paymentHistory.map((payment) => {
       const paymentMonth = payment.payment_month ? new Date(payment.payment_month) : null;
@@ -336,7 +368,7 @@ exports.generatePaymentHistoryReport = async (milkmanId, customerId, limit = 12)
  * Generate analytics report for product sales
  */
 exports.generateProductSalesReport = async (milkmanId, month, year) => {
-  const milkman = await Milkman.findByPk(milkmanId);
+  const milkman = await Milkman.findByPk(milkmanId, { include: [{ model: User, attributes: ['email'] }] });
   if (!milkman) {
     throw new Error('MILKMAN_NOT_FOUND');
   }
@@ -399,6 +431,15 @@ exports.generateProductSalesReport = async (milkmanId, month, year) => {
       businessName: milkman.business_name,
       reportTitle: `Product Sales Report - ${new Date(year, month - 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`,
       generatedDate: new Date().toLocaleDateString('en-IN')
+    },
+    milkman: {
+      id: milkman.id,
+      business_name: milkman.business_name,
+      full_name: milkman.full_name,
+      mobile_number: milkman.mobile_number,
+      milkman_code: milkman.milkman_code,
+      upi_id: milkman.upi_id,
+      email: milkman.User?.email
     },
     salesData: Object.values(productSales).map((item) => ({
       ...item,

@@ -1,31 +1,32 @@
 require('dotenv').config();
+const { validateProductionEnvironment } = require('./config/environment');
+validateProductionEnvironment();
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 
-const { testConnection, syncDatabase, ensureSchemaCompatibility, sequelize } = require('./config/database');
+const { testConnection, sequelize } = require('./config/database');
 const { initSocket } = require('./realtime/socket');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { startMonthlyBillingJob } = require('./jobs/monthlyBillingJob');
+const { startWhatsAppOutboxJob } = require('./jobs/whatsAppOutboxJob');
+const { startDatabaseBackupJob } = require('./jobs/databaseBackupJob');
+const { initializeCache, closeCache } = require('./services/cacheService');
+const { initializeAdminSettings, getRuntimeSettings } = require('./services/adminSettingsService');
+const { getAllowedOrigins, createOriginValidator } = require('./config/cors');
 
 // Initialize Express App
 const app = express();
 
-const getAllowedOrigins = () => {
-  const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-  return Array.from(new Set([
-    ...configuredOrigins,
-    'http://localhost:3000',
-    'http://127.0.0.1:3000'
-  ]));
-};
+if (process.env.TRUST_PROXY) {
+  const numericTrustProxy = Number.parseInt(process.env.TRUST_PROXY, 10);
+  app.set('trust proxy', Number.isNaN(numericTrustProxy) ? process.env.TRUST_PROXY : numericTrustProxy);
+}
 
 const allowedOrigins = getAllowedOrigins();
+const validateOrigin = createOriginValidator(allowedOrigins);
 
 // ===========================
 // MIDDLEWARE SETUP
@@ -34,35 +35,26 @@ const allowedOrigins = getAllowedOrigins();
 // Security Middleware
 app.use(helmet());
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    try {
-      const parsedOrigin = new URL(origin);
-      if (parsedOrigin.port === '3000') {
-        return callback(null, true);
-      }
-    } catch (_error) {
-      // Ignore invalid origin and reject below.
-    }
-
-    return callback(new Error('Not allowed by CORS'));
-  },
+  origin: validateOrigin,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 // Body Parser Middleware
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+const requestBodyLimit = process.env.API_BODY_LIMIT || '1mb';
+app.use(express.json({ limit: requestBodyLimit }));
+app.use(express.urlencoded({ limit: requestBodyLimit, extended: true }));
 
 // Rate Limiting Middleware
+const parsePositiveInteger = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300,
+  limit: parsePositiveInteger(process.env.API_RATE_LIMIT_MAX, 300),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -73,7 +65,8 @@ const apiLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20,
+  limit: () => Number(getRuntimeSettings().security.maxLoginAttempts || 5),
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -82,11 +75,8 @@ const authLimiter = rateLimit({
   }
 });
 
-// Rate limiting on all API routes can block normal multi-tab usage in development.
-// Keep auth limiter active, but skip global limiter unless explicitly enabled.
-if (process.env.ENABLE_GLOBAL_RATE_LIMIT === 'true') {
-  app.use('/api', apiLimiter);
-}
+const globalRateLimitEnabled = process.env.ENABLE_GLOBAL_RATE_LIMIT === 'true' ||
+  (process.env.NODE_ENV === 'production' && process.env.ENABLE_GLOBAL_RATE_LIMIT !== 'false');
 
 // ===========================
 // IMPORT ROUTES
@@ -116,8 +106,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+if (globalRateLimitEnabled) {
+  app.use('/api', apiLimiter);
+}
+
 // Authentication Routes
-app.use('/api/auth', authLimiter);
+app.use('/api/auth/login', authLimiter);
 app.use('/api/auth', authRoutes);
 
 // Milkman Routes
@@ -240,54 +234,62 @@ app.use(errorHandler);
 // DATABASE & SERVER INITIALIZATION
 // ===========================
 
-const startServer = async () => {
+const startServer = async ({ port = process.env.PORT || 5000, registerSignalHandlers = true } = {}) => {
   try {
     // Test Database Connection
     await testConnection();
 
-    // Ensure required schema updates exist for current code paths.
-    await ensureSchemaCompatibility();
+    await initializeAdminSettings();
 
-    // Sync Database Models (Only in development)
-    if (process.env.NODE_ENV === 'development') {
-      await syncDatabase();
+    if (process.env.NODE_ENV !== 'test') {
+      await startMonthlyBillingJob();
+      startWhatsAppOutboxJob();
+      startDatabaseBackupJob();
+      await initializeCache();
     }
 
     // Start Server
-    const PORT = process.env.PORT || 5000;
+    const PORT = Number(port);
     const HOST = process.env.HOST || '0.0.0.0';
     const server = http.createServer(app);
     initSocket(server);
 
-    server.listen(PORT, HOST, () => {
-      console.log('GauAmrut API Server Started');
-      console.log(`Port: ${PORT}`);
-      console.log(`Host: ${HOST}`);
-      console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`Database: ${process.env.DB_NAME || 'gauamrut'}`);
-      console.log(`API Docs: http://localhost:${PORT}/api`);
-      console.log(`Health Check: http://localhost:${PORT}/api/health`);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(PORT, HOST, resolve);
     });
+    const listeningPort = server.address().port;
+    console.log('GauAmrut API Server Started');
+    console.log(`Port: ${listeningPort}`);
+    console.log(`Host: ${HOST}`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`Database: ${process.env.DB_NAME || 'gauamrut'}`);
+    console.log(`API Docs: http://localhost:${listeningPort}/api`);
+    console.log(`Health Check: http://localhost:${listeningPort}/api/health`);
 
     // Graceful Shutdown
-    process.on('SIGINT', async () => {
+    if (registerSignalHandlers) process.on('SIGINT', async () => {
       console.log('\n\n📴 Shutting down server...');
       server.close(async () => {
+        await closeCache();
         await sequelize.close();
         console.log('✅ Server shut down gracefully');
         process.exit(0);
       });
     });
 
+    return server;
+
   } catch (error) {
     console.error('❌ Failed to start server:', error);
-    process.exit(1);
+    if (require.main === module) process.exit(1);
+    throw error;
   }
 };
 
-// Start the server
-startServer();
+if (require.main === module) startServer();
 
 module.exports = app;
+module.exports.startServer = startServer;
 
 

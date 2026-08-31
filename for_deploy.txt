@@ -1,0 +1,14 @@
+External Go-Live Actions
+These require the actual hosting accounts and cannot be completed locally:
+1. Install Docker on the deployment server and run the Compose smoke test.
+2. Replace example.com domains and install real TLS certificates.
+3. Rotate the previously shared administrator password.
+4. Configure production SMTP credentials.
+5. Configure Meta WhatsApp API credentials and approved templates.
+6. Configure Razorpay production keys and webhook URL.
+7. Test real email OTP, WhatsApp OTP, and payment callbacks.
+8. Review the currently dirty worktree, commit the approved release, run CI, and tag it.
+The codebase is now locally release-ready; deployment remains intentionally blocked until those production credentials and infrastructure checks are completed.
+
+
+9:56 AM

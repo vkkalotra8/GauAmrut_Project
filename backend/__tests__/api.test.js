@@ -5,8 +5,10 @@
  */
 
 const axios = require('axios');
+const crypto = require('crypto');
 
-const API_BASE_URL = 'http://localhost:5000/api';
+let API_BASE_URL;
+let testServer;
 
 // Test data
 const testData = {
@@ -53,7 +55,7 @@ const apiCall = async (method, endpoint, data = null, token = null) => {
     }
 
     const response = await axios(config);
-    return { success: true, data: response.data, status: response.status };
+    return { success: true, data: response.data, status: response.status, headers: response.headers };
   } catch (error) {
     return {
       success: false,
@@ -63,7 +65,41 @@ const apiCall = async (method, endpoint, data = null, token = null) => {
   }
 };
 
+const withVerification = async (payload) => {
+  const { RegistrationOtp } = require('../src/models');
+  const { getJwtSecret } = require('../src/utils/helpers');
+  const challengeId = crypto.randomUUID();
+  const emailOtp = '123456';
+  const hash = crypto.createHash('sha256')
+    .update(`${challengeId}:${emailOtp}:${getJwtSecret()}`)
+    .digest('hex');
+  await RegistrationOtp.create({
+    id: challengeId,
+    email: payload.email.toLowerCase(),
+    mobile_number: payload.mobile_number,
+    email_otp_hash: hash,
+    whatsapp_otp_hash: null,
+    whatsapp_required: false,
+    expires_at: new Date(Date.now() + 10 * 60 * 1000)
+  });
+  return { ...payload, challenge_id: challengeId, email_otp: emailOtp };
+};
+
 describe('GauAmrut API Test Suite', () => {
+  beforeAll(async () => {
+    const app = require('../src/app');
+    testServer = await app.startServer({ port: 0, registerSignalHandlers: false });
+    API_BASE_URL = `http://127.0.0.1:${testServer.address().port}/api`;
+  });
+
+  afterAll(async () => {
+    if (testServer) {
+      await new Promise((resolve) => testServer.close(resolve));
+    }
+    const { sequelize } = require('../src/config/database');
+    await sequelize.close();
+  });
+
   describe('Health Check', () => {
     test('Should return health status', async () => {
       const result = await apiCall('GET', '/health');
@@ -74,27 +110,27 @@ describe('GauAmrut API Test Suite', () => {
 
   describe('Authentication API', () => {
     test('Should register a milkman', async () => {
-      const result = await apiCall('POST', '/auth/register/milkman', testData.milkman);
+      const result = await apiCall('POST', '/auth/register/milkman', await withVerification(testData.milkman));
       
       expect(result.success).toBe(true);
       expect(result.status).toBe(201);
-      expect(result.data.data).toHaveProperty('user_id');
-      expect(result.data.data).toHaveProperty('milkman_id');
-      expect(result.data.data).toHaveProperty('milkman_code');
+      expect(result.data.data.user).toHaveProperty('id');
+      expect(result.data.data.user).toHaveProperty('milkman_id');
+      expect(result.data.data.user).toHaveProperty('milkman_code');
       expect(result.data.data).toHaveProperty('token');
-      expect(result.data.data.business_name).toBe(testData.milkman.business_name);
+      expect(result.data.data.user.business_name).toBe(testData.milkman.business_name);
 
       // Store for later tests
-      milkmanId = result.data.data.milkman_id;
+      milkmanId = result.data.data.user.milkman_id;
       milkmanToken = result.data.data.token;
-      milkmanCode = result.data.data.milkman_code;
+      milkmanCode = result.data.data.user.milkman_code;
     });
 
     test('Should reject duplicate milkman email', async () => {
-      const result = await apiCall('POST', '/auth/register/milkman', testData.milkman);
+      const result = await apiCall('POST', '/auth/register/milkman', await withVerification(testData.milkman));
       
       expect(result.success).toBe(false);
-      expect(result.status).toBe(400);
+      expect(result.status).toBe(409);
       expect(result.error.message).toContain('already exists');
     });
 
@@ -107,7 +143,7 @@ describe('GauAmrut API Test Suite', () => {
       expect(result.success).toBe(true);
       expect(result.status).toBe(200);
       expect(result.data.data).toHaveProperty('token');
-      expect(result.data.data).toHaveProperty('business_name');
+      expect(result.data.data.user).toHaveProperty('business_name');
     });
 
     test('Should reject login with wrong password', async () => {
@@ -127,15 +163,15 @@ describe('GauAmrut API Test Suite', () => {
         start_date: new Date().toISOString().split('T')[0]
       };
 
-      const result = await apiCall('POST', '/auth/register/customer', customer);
+      const result = await apiCall('POST', '/auth/register/customer', await withVerification(customer));
 
       expect(result.success).toBe(true);
       expect(result.status).toBe(201);
-      expect(result.data.data).toHaveProperty('customer_id');
-      expect(result.data.data).toHaveProperty('business_name');
-      expect(result.data.data.business_name).toBe(testData.milkman.business_name);
+      expect(result.data.data.user).toHaveProperty('customer_id');
+      expect(result.data.data.user).toHaveProperty('milkman_business_name');
+      expect(result.data.data.user.milkman_business_name).toBe(testData.milkman.business_name);
 
-      customerId = result.data.data.customer_id;
+      customerId = result.data.data.user.customer_id;
       customerToken = result.data.data.token;
     });
 
@@ -147,7 +183,7 @@ describe('GauAmrut API Test Suite', () => {
         start_date: new Date().toISOString().split('T')[0]
       };
 
-      const result = await apiCall('POST', '/auth/register/customer', customer);
+      const result = await apiCall('POST', '/auth/register/customer', await withVerification(customer));
 
       expect(result.success).toBe(false);
       expect(result.status).toBe(404);
@@ -158,8 +194,8 @@ describe('GauAmrut API Test Suite', () => {
 
       expect(result.success).toBe(true);
       expect(result.status).toBe(200);
-      expect(result.data.data).toHaveProperty('user_id');
-      expect(result.data.data).toHaveProperty('role');
+      expect(result.data.data.user).toHaveProperty('id');
+      expect(result.data.data.user).toHaveProperty('role');
     });
 
     test('Should reject request without token', async () => {
@@ -252,8 +288,10 @@ describe('GauAmrut API Test Suite', () => {
     test('Should add new customer', async () => {
       const newCustomer = {
         full_name: `Customer ${Date.now()}`,
-        mobile_number: `989${Math.random().toString().substring(2, 8)}`,
+        mobile_number: `9${String(Date.now()).slice(-9)}`,
         address: 'Test Address',
+        cow_rate: 45.5,
+        buffalo_rate: 50,
         start_date: new Date().toISOString().split('T')[0]
       };
 
@@ -305,8 +343,10 @@ describe('GauAmrut API Test Suite', () => {
       // Re-activate customer for milk record tests
       const newCustomer = {
         full_name: `Milk Test Customer ${Date.now()}`,
-        mobile_number: `989${Math.random().toString().substring(2, 8)}`,
+        mobile_number: `8${String(Date.now()).slice(-9)}`,
         address: 'Test Address',
+        cow_rate: 45.5,
+        buffalo_rate: 50,
         start_date: new Date().toISOString().split('T')[0]
       };
 
@@ -379,7 +419,7 @@ describe('GauAmrut API Test Suite', () => {
 
       expect(result.success).toBe(true);
       expect(result.status).toBe(200);
-      expect(result.data.data).toHaveProperty('total_quantity');
+      expect(result.data.data).toHaveProperty('total_quantity_liters');
       expect(result.data.data).toHaveProperty('total_amount');
       expect(result.data.data).toHaveProperty('shift_breakdown');
       expect(result.data.data).toHaveProperty('milk_type_breakdown');
@@ -454,6 +494,45 @@ describe('GauAmrut API Test Suite', () => {
       expect(result.status).toBe(200);
     });
 
+    test('Should save and safely replay an idempotent delivery batch', async () => {
+      const payload = {
+        record_date: new Date().toISOString().split('T')[0],
+        shift: 'morning',
+        idempotency_key: crypto.randomUUID(),
+        records: [{ customer_id: customerId, milk_type: 'cow', quantity_liters: 1.25 }]
+      };
+
+      const first = await apiCall('POST', `/records/milkmen/${milkmanId}/batch`, payload, milkmanToken);
+      const replay = await apiCall('POST', `/records/milkmen/${milkmanId}/batch`, payload, milkmanToken);
+
+      expect(first.success).toBe(true);
+      expect(first.data.data.total_saved).toBe(1);
+      expect(first.headers['idempotency-replayed']).toBe('false');
+      expect(replay.success).toBe(true);
+      expect(replay.headers['idempotency-replayed']).toBe('true');
+      expect(replay.data.data.records[0].id).toBe(first.data.data.records[0].id);
+    });
+
+    test('Should remove the shift record when the customer is marked absent', async () => {
+      const recordDate = new Date().toISOString().split('T')[0];
+      const result = await apiCall('POST', `/records/milkmen/${milkmanId}/batch`, {
+        record_date: recordDate,
+        shift: 'morning',
+        idempotency_key: crypto.randomUUID(),
+        records: [{ customer_id: customerId, milk_type: 'cow', quantity_liters: 0 }]
+      }, milkmanToken);
+      const sheet = await apiCall(
+        'GET',
+        `/records/milkmen/${milkmanId}/by-date?date=${recordDate}&shift=morning`,
+        null,
+        milkmanToken
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data.data.total_saved).toBe(0);
+      expect(sheet.data.data.records.some((record) => Number(record.customer_id) === Number(customerId))).toBe(false);
+    });
+
     test('Should reject unauthorized milk record access', async () => {
       const result = await apiCall(
         'GET',
@@ -500,6 +579,8 @@ describe('GauAmrut API Test Suite', () => {
     test('Should validate email format', async () => {
       const result = await apiCall('POST', '/auth/register/milkman', {
         ...testData.milkman,
+        challenge_id: crypto.randomUUID(),
+        email_otp: '123456',
         email: 'invalid-email'
       });
 
@@ -511,17 +592,21 @@ describe('GauAmrut API Test Suite', () => {
     test('Should validate password strength', async () => {
       const result = await apiCall('POST', '/auth/register/milkman', {
         ...testData.milkman,
+        challenge_id: crypto.randomUUID(),
+        email_otp: '123456',
         password: 'weak'
       });
 
       expect(result.success).toBe(false);
       expect(result.status).toBe(400);
-      expect(result.error.message).toContain('password');
+      expect(result.error.message.toLowerCase()).toContain('password');
     });
 
     test('Should validate mobile number format', async () => {
       const result = await apiCall('POST', '/auth/register/milkman', {
         ...testData.milkman,
+        challenge_id: crypto.randomUUID(),
+        email_otp: '123456',
         mobile_number: 'invalid'
       });
 
@@ -559,35 +644,37 @@ describe('GauAmrut API Test Suite', () => {
       const result = await apiCall('POST', `/records/milkmen/${milkmanId}`, testRecord, milkmanToken);
 
       expect(result.success).toBe(true);
-      expect(parseFloat(result.data.data.total_amount)).toBe(500);
+      expect(parseFloat(result.data.data.total_amount)).toBe(455);
     });
 
     test('Should generate unique milkman code', async () => {
-      const milkman1 = await apiCall('POST', '/auth/register/milkman', {
+      const milkman1 = await apiCall('POST', '/auth/register/milkman', await withVerification({
         ...testData.milkman,
+        mobile_number: '9222222222',
         email: `unique1${Date.now()}@example.com`,
         business_name: `Business 1 ${Date.now()}`
-      });
+      }));
 
-      const milkman2 = await apiCall('POST', '/auth/register/milkman', {
+      const milkman2 = await apiCall('POST', '/auth/register/milkman', await withVerification({
         ...testData.milkman,
+        mobile_number: '9333333333',
         email: `unique2${Date.now()}@example.com`,
         business_name: `Business 2 ${Date.now()}`
-      });
+      }));
 
-      expect(milkman1.data.data.milkman_code).not.toBe(milkman2.data.data.milkman_code);
+      expect(milkman1.data.data.user.milkman_code).not.toBe(milkman2.data.data.user.milkman_code);
     });
 
     test('Should enforce multi-tenant isolation', async () => {
       // Create different milkman with own customer
-      const otherMilkman = await apiCall('POST', '/auth/register/milkman', {
+      const otherMilkman = await apiCall('POST', '/auth/register/milkman', await withVerification({
         ...testData.milkman,
         email: `other${Date.now()}@example.com`,
         mobile_number: '9111111111',
         business_name: `Other Business ${Date.now()}`
-      });
+      }));
 
-      const otherMilkmanId = otherMilkman.data.data.milkman_id;
+      const otherMilkmanId = otherMilkman.data.data.user.milkman_id;
       const otherToken = otherMilkman.data.data.token;
 
       // Try to access milkman1's customer with milkman2's token
@@ -598,9 +685,8 @@ describe('GauAmrut API Test Suite', () => {
         otherToken
       );
 
-      // Should either fail with 403 or return empty (depends on implementation)
-      // The important thing is that data is isolated
-      expect(result.success === false || result.status === 403 || result.data.data.records.length === 0).toBe(true);
+      expect(result.success).toBe(false);
+      expect([403, 404]).toContain(result.status);
     });
   });
 });
